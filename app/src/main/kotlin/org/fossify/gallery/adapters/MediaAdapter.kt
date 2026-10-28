@@ -237,9 +237,10 @@ class MediaAdapter(
         }
     }
 
-    fun selectPaths(paths: Set<String>) {
+    fun selectPaths(paths: Set<String>, confirmDelete: Boolean = false) {
         if (paths.isNotEmpty() && actMode == null) activity.startActionMode(actModeCallback)
         media.forEachIndexed { pos, item -> if ((item as? Medium)?.path in paths) toggleItemSelection(true, pos) }
+        if (confirmDelete && paths.isNotEmpty()) checkDeleteConfirmation()
     }
 
     override fun getSelectableItemCount() = media.filter { it is Medium }.size

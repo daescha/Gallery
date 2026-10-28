@@ -50,6 +50,8 @@
     <string name="portraits">Portraits</string>
     <string name="find_duplicates">Find duplicates</string>
     <string name="no_duplicates_found">No duplicates found</string>
+    <string name="auto_clean">Auto clean</string>
+    <string name="nothing_to_auto_clean">No .jpeg copies of a .jpg in the same folder</string>
     <string name="no_media_with_filters">No media files have been found with the selected filters.</string>
     <string name="change_filters_underlined"><u>Change filters</u></string>
 

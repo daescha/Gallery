@@ -141,6 +141,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private var mAllowPickingMultiple = false
     private var mShowAll = false
     private val mDuplicateDirs by lazy { intent.getStringArrayListExtra(DUPLICATE_DIRS) }
+    private var mDuplicateGroups = listOf<List<Medium>>()
     private var mLoadedInitialPhotos = false
     private var mShowLoadingIndicator = true
     private var mWasFullscreenViewOpen = false
@@ -358,6 +359,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             findItem(R.id.empty_recycle_bin).isVisible = mPath == RECYCLE_BIN
             findItem(R.id.empty_disable_recycle_bin).isVisible = mPath == RECYCLE_BIN
             findItem(R.id.restore_all_files).isVisible = mPath == RECYCLE_BIN
+            findItem(R.id.auto_clean).isVisible = mDuplicateDirs != null
 
             findItem(R.id.folder_view).isVisible = mShowAll
             findItem(R.id.open_camera).isVisible = mShowAll
@@ -397,6 +399,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 R.id.empty_recycle_bin -> emptyRecycleBin()
                 R.id.empty_disable_recycle_bin -> emptyAndDisableRecycleBin()
                 R.id.restore_all_files -> restoreAllFiles()
+                R.id.auto_clean -> autoClean()
                 R.id.toggle_filename -> toggleFilenameVisibility()
                 R.id.open_camera -> launchCamera()
                 R.id.folder_view -> switchToFolderView()
@@ -727,6 +730,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             .filter { it.size > 1 }
             .map { group -> group.sortedWith(compareBy({ if (it.taken > 0) it.taken else it.modified }, { it.path.length })) }
         val items = ArrayList<ThumbnailItem>()
+        mDuplicateGroups = groups
         groups.forEach { items.add(ThumbnailSection(it.first().name)); items.addAll(it) }
         gotMedia(items, true)
         runOnUiThread {
@@ -736,6 +740,21 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 notifyDataSetChanged()
                 selectPaths(groups.flatMap { it.drop(1) }.map { it.path }.toSet())
             }
+        }
+    }
+
+    private fun autoClean() {
+        val paths = mDuplicateGroups.flatMap { group ->
+            val groupPaths = group.map { it.path.lowercase() }.toSet()
+            group.filter { it.path.endsWith(".jpeg", true) && "${it.path.dropLast(5)}.jpg".lowercase() in groupPaths }
+        }.map { it.path }.toSet()
+        if (paths.isEmpty()) {
+            toast(R.string.nothing_to_auto_clean)
+            return
+        }
+        getMediaAdapter()?.apply {
+            finishActMode()
+            selectPaths(paths, confirmDelete = true)
         }
     }
 

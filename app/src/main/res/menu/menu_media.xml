@@ -39,6 +39,11 @@
         android:title="@string/stop_showing_hidden"
         app:showAsAction="never" />
     <item
+        android:id="@+id/auto_clean"
+        android:showAsAction="never"
+        android:title="@string/auto_clean"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/empty_recycle_bin"
         android:showAsAction="never"
         android:title="@string/empty_recycle_bin"
