@@ -313,4 +313,7 @@
         https://github.com/FossifyOrg/Commons/tree/master/commons/src/main/res
     -->
     <string name="date_deleted">Date deleted</string>
+    <string name="sync">Sync</string>
+    <string name="sync_command">Sync command</string>
+    <string name="sync_command_hint">Termux script path, shown as Sync in the menu</string>
 </resources>

@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.text.TextUtils
+import android.widget.EditText
 import android.widget.Toast
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -106,6 +107,7 @@ class SettingsActivity : SimpleActivity() {
         setupEmptyRecycleBin()
         updateTextColors(binding.settingsHolder)
         setupClearCache()
+        setupSyncCommand()
         setupExportFavorites()
         setupImportFavorites()
         setupExportSettings()
@@ -768,6 +770,20 @@ class SettingsActivity : SimpleActivity() {
                     binding.settingsEmptyRecycleBinSize.text = 0L.formatSize()
                 }
             }
+        }
+    }
+
+    private fun setupSyncCommand() {
+        binding.settingsSyncCommand.text = config.syncCommand
+        binding.settingsSyncCommandHolder.setOnClickListener {
+            val input = EditText(this).apply { setText(config.syncCommand); hint = getString(R.string.sync_command_hint) }
+            getAlertDialogBuilder()
+                .setPositiveButton(org.fossify.commons.R.string.ok) { _, _ ->
+                    config.syncCommand = input.text.toString().trim()
+                    binding.settingsSyncCommand.text = config.syncCommand
+                }
+                .setNegativeButton(org.fossify.commons.R.string.cancel, null)
+                .apply { setupDialogStuff(input, this, R.string.sync_command) }
         }
     }
 

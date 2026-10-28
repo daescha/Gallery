@@ -10,6 +10,7 @@
         tools:replace="android:maxSdkVersion" />
 
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -33,6 +34,7 @@
         tools:node="remove" />
 
     <queries>
+        <package android:name="com.termux" />
         <package android:name="org.fossify.gallery.debug" />
         <package android:name="org.fossify.gallery" />
     </queries>

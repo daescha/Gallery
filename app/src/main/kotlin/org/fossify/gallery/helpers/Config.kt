@@ -477,6 +477,10 @@ class Config(context: Context) : BaseConfig(context) {
         "$internalStoragePath/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video"
     )
 
+    var syncCommand: String
+        get() = prefs.getString(SYNC_COMMAND, "")!!
+        set(syncCommand) = prefs.edit().putString(SYNC_COMMAND, syncCommand).apply()
+
     var showRecycleBinAtFolders: Boolean
         get() = prefs.getBoolean(SHOW_RECYCLE_BIN_AT_FOLDERS, true)
         set(showRecycleBinAtFolders) = prefs.edit().putBoolean(SHOW_RECYCLE_BIN_AT_FOLDERS, showRecycleBinAtFolders).apply()
