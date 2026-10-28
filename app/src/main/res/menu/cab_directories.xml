@@ -18,14 +18,13 @@
     <item
         android:id="@+id/cab_pin"
         android:icon="@drawable/ic_pin_filled_vector"
-        android:showAsAction="always"
         android:title="@string/pin_to_the_top"
-        app:showAsAction="always" />
+        app:showAsAction="never" />
     <item
         android:id="@+id/cab_unpin"
         android:icon="@drawable/ic_pin_vector"
         android:title="@string/unpin_folder"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
     <item
         android:id="@+id/cab_move_to_top"
         android:icon="@drawable/ic_move_to_top_vector"
@@ -43,8 +42,10 @@
         app:showAsAction="ifRoom" />
     <item
         android:id="@+id/cab_rename"
+        android:icon="@drawable/ic_rename_vector"
+        android:showAsAction="always"
         android:title="@string/rename"
-        app:showAsAction="never" />
+        app:showAsAction="always" />
     <item
         android:id="@+id/cab_hide"
         android:icon="@drawable/ic_hide_vector"
