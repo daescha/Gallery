@@ -49,6 +49,7 @@
     <string name="svgs">SVGs</string>
     <string name="portraits">Portraits</string>
     <string name="find_duplicates">Find duplicates</string>
+    <string name="find_near_duplicates">Find near duplicates</string>
     <string name="no_duplicates_found">No duplicates found</string>
     <string name="auto_clean">Auto clean</string>
     <string name="auto_clean_duplicates">Auto clean duplicates</string>

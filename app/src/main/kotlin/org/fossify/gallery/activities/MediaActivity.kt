@@ -4,6 +4,8 @@ import androidx.lifecycle.Lifecycle
 import android.app.WallpaperManager
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.net.Uri
@@ -121,9 +123,11 @@ import org.fossify.gallery.interfaces.MediaOperationsListener
 import org.fossify.gallery.models.Medium
 import org.fossify.gallery.helpers.AUTO_CLEAN
 import org.fossify.gallery.helpers.DUPLICATE_DIRS
+import org.fossify.gallery.helpers.NEAR_DUPLICATES
 import org.fossify.gallery.models.ThumbnailItem
 import org.fossify.gallery.models.ThumbnailSection
 import java.io.File
+import kotlin.math.abs
 import java.math.BigInteger
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -143,6 +147,8 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private var mShowAll = false
     private val mDuplicateDirs by lazy { intent.getStringArrayListExtra(DUPLICATE_DIRS) }
     private var mDuplicateGroups = listOf<List<Medium>>()
+    private val mNearDuplicates by lazy { intent.getBooleanExtra(NEAR_DUPLICATES, false) }
+    private val mPixels = HashMap<String, Long>()
     private var mLoadedInitialPhotos = false
     private var mShowLoadingIndicator = true
     private var mWasFullscreenViewOpen = false
@@ -485,7 +491,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun tryLoadGallery() {
         requestMediaPermissions {
-            val dirName = if (mDuplicateDirs != null) getString(R.string.find_duplicates) else when (mPath) {
+            val dirName = if (mDuplicateDirs != null) getString(if (mNearDuplicates) R.string.find_near_duplicates else R.string.find_duplicates) else when (mPath) {
                 FAVORITES -> getString(org.fossify.commons.R.string.favorites)
                 RECYCLE_BIN -> getString(org.fossify.commons.R.string.recycle_bin)
                 config.OTGPath -> getString(org.fossify.commons.R.string.usb)
@@ -716,8 +722,8 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun findDuplicates(dirs: List<String>) = ensureBackgroundThread {
         val buffer = ByteArray(1 shl 16)
-        val groups = dirs.flatMap { mediaDB.getMediaUnderPath(it) }.distinctBy { it.path.lowercase() }
-            .filter { it.size > 0 }.groupBy { it.size }.values.filter { it.size > 1 }
+        val media = dirs.flatMap { mediaDB.getMediaUnderPath(it) }.distinctBy { it.path.lowercase() }.filter { it.size > 0 }
+        val groups = (if (mNearDuplicates) nearDuplicateGroups(media) else media.groupBy { it.size }.values.filter { it.size > 1 }
             .flatMap { sameSize ->
                 sameSize.groupBy { medium ->
                     runCatching {
@@ -727,7 +733,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                         }
                     }.getOrNull()
                 }.filterKeys { it != null }.values
-            }
+            })
             .filter { it.size > 1 }
             .map { group -> group.sortedWith(compareBy({ if (it.taken > 0) it.taken else it.modified }, { it.path.length })) }
         val items = ArrayList<ThumbnailItem>()
@@ -748,6 +754,67 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         }
     }
 
+    private fun nearDuplicateGroups(media: List<Medium>): List<List<Medium>> {
+        val luma = { c: Int -> (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000 }
+        // box-averaged grayscale grid, w cells wide with the image's aspect ratio, plus the image's pixel count
+        fun grid(path: String, w: Int): Pair<IntArray, Long>? = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            val h = maxOf(4, Math.round(w.toFloat() * bounds.outHeight / bounds.outWidth))
+            val sample = maxOf(1, bounds.outWidth / (w * 16)).takeHighestOneBit()
+            val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })!!
+            val (bw, bh) = bitmap.width to bitmap.height
+            val pixels = IntArray(bw * bh).also { bitmap.getPixels(it, 0, bw, 0, 0, bw, bh) }
+            bitmap.recycle()
+            val sums = IntArray(w * h)
+            val counts = IntArray(w * h)
+            pixels.forEachIndexed { i, c ->
+                val cell = (i / bw * h / bh) * w + i % bw * w / bw
+                sums[cell] += luma(c)
+                counts[cell]++
+            }
+            IntArray(w * h) { sums[it] / maxOf(1, counts[it]) } to bounds.outWidth.toLong() * bounds.outHeight
+        }.getOrNull()
+
+        val cacheFile = File(cacheDir, "near_duplicates.txt")
+        val cache = runCatching { cacheFile.readLines() }.getOrDefault(emptyList())
+            .map { it.split('\t') }.filter { it.size == 5 }.associateBy { it[0] }.toMutableMap()
+        val signed = media.filter { it.isImage() || it.isRaw() }.mapNotNull { medium ->
+            val cached = cache[medium.path]?.takeIf { it[1] == medium.size.toString() && it[2] == medium.modified.toString() }
+            val (cells, pixels) = cached?.let { it[3].chunked(2).map { hex -> hex.toInt(16) }.toIntArray() to it[4].toLong() }
+                ?: grid(medium.path, 16)?.also { (cells, pixels) ->
+                    val hex = cells.joinToString("") { "%02x".format(it) }
+                    cache[medium.path] = listOf(medium.path, "${medium.size}", "${medium.modified}", hex, "$pixels")
+                } ?: return@mapNotNull null
+            mPixels[medium.path] = pixels
+            Triple(medium, cells, cells.average())
+        }
+        runCatching { cacheFile.writeText(cache.values.joinToString("\n") { it.joinToString("\t") }) }
+
+        val fine = HashMap<String, IntArray?>()
+        val parent = IntArray(signed.size) { it }
+        fun root(i: Int): Int = if (parent[i] == i) i else root(parent[i]).also { parent[i] = it }
+        signed.indices.groupBy { signed[it].second.size }.values.forEach { bucket ->
+            val sorted = bucket.sortedBy { signed[it].third }
+            for (a in sorted.indices) for (b in a + 1 until sorted.size) {
+                val (ma, ca, avgA) = signed[sorted[a]]
+                val (mb, cb, avgB) = signed[sorted[b]]
+                if (avgB - avgA > 3) break
+                if (ca.indices.sumOf { abs(ca[it] - cb[it]) } > 3 * ca.size) continue
+                val fa = fine.getOrPut(ma.path) { grid(ma.path, 128)?.first } ?: continue
+                val fb = fine.getOrPut(mb.path) { grid(mb.path, 128)?.first } ?: continue
+                // every 8x8 block must match; a resize or re-encode stays far below this, different text goes far above
+                val matches = fa.size == fb.size && (0 until fa.size / 128 / 8).all { by ->
+                    (0 until 16).all { bx ->
+                        abs((0 until 64).sumOf { fa[(by * 8 + it / 8) * 128 + bx * 8 + it % 8] - fb[(by * 8 + it / 8) * 128 + bx * 8 + it % 8] }) <= 8 * 64
+                    }
+                }
+                if (matches) parent[root(sorted[a])] = root(sorted[b])
+            }
+        }
+        return signed.indices.groupBy { root(it) }.values.map { group -> group.map { signed[it].first } }
+    }
+
     private fun autoClean() {
         val copySuffix = Regex(""" \(\d+\)$""")
         val word = Regex("""\p{Lu}?\p{Ll}{2,}|\p{Lu}{3,6}""")
@@ -759,7 +826,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             val groupPaths = group.map { it.path.lowercase() }.toSet()
             val jpegCopies = group.filter { it.path.endsWith(".jpeg", true) && "${it.path.dropLast(5)}.jpg".lowercase() in groupPaths }
             // groups are sorted oldest first and maxWith keeps the first maximum, so ties keep the oldest copy
-            val keeper = (group - jpegCopies.toSet()).maxWith(compareBy(nameScore, { !copySuffix.containsMatchIn(it.name.substringBeforeLast('.')) }))
+            val keeper = (group - jpegCopies.toSet()).maxWith(compareBy({ mPixels[it.path] ?: 0L }, nameScore, { !copySuffix.containsMatchIn(it.name.substringBeforeLast('.')) }))
             val sameFolder = group.all { it.parentPath.equals(group.first().parentPath, true) }
             jpegCopies + if (sameFolder) group - keeper else emptyList()
         }.map { it.path }.toSet()

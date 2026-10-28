@@ -51,6 +51,10 @@
         android:title="@string/find_duplicates"
         app:showAsAction="never" />
     <item
+        android:id="@+id/cab_find_near_duplicates"
+        android:title="@string/find_near_duplicates"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/cab_auto_clean_duplicates"
         android:title="@string/auto_clean_duplicates"
         app:showAsAction="never" />

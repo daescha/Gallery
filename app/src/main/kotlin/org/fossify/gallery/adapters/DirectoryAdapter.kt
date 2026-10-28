@@ -67,6 +67,7 @@ import org.fossify.gallery.R
 import org.fossify.gallery.activities.MediaActivity
 import org.fossify.gallery.helpers.AUTO_CLEAN
 import org.fossify.gallery.helpers.DUPLICATE_DIRS
+import org.fossify.gallery.helpers.NEAR_DUPLICATES
 import org.fossify.gallery.databinding.DirectoryItemGridRoundedCornersBinding
 import org.fossify.gallery.databinding.DirectoryItemGridSquareBinding
 import org.fossify.gallery.databinding.DirectoryItemListBinding
@@ -218,9 +219,9 @@ class DirectoryAdapter(
             R.id.cab_unlock -> unlockFolder()
             R.id.cab_copy_to -> copyFilesTo()
             R.id.cab_move_to -> moveFilesTo()
-            R.id.cab_find_duplicates, R.id.cab_auto_clean_duplicates -> activity.startActivity(
+            R.id.cab_find_duplicates, R.id.cab_find_near_duplicates, R.id.cab_auto_clean_duplicates -> activity.startActivity(
                 Intent(activity, MediaActivity::class.java).putStringArrayListExtra(DUPLICATE_DIRS, getSelectedPaths())
-                    .putExtra(AUTO_CLEAN, id == R.id.cab_auto_clean_duplicates)
+                    .putExtra(AUTO_CLEAN, id == R.id.cab_auto_clean_duplicates).putExtra(NEAR_DUPLICATES, id == R.id.cab_find_near_duplicates)
             )
             R.id.cab_select_all -> selectAll()
             R.id.cab_create_shortcut -> tryCreateShortcut()
