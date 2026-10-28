@@ -119,9 +119,13 @@ import org.fossify.gallery.helpers.VIDEO_PLAYER_APP
 import org.fossify.gallery.helpers.VIDEO_PLAYER_SYSTEM
 import org.fossify.gallery.interfaces.MediaOperationsListener
 import org.fossify.gallery.models.Medium
+import org.fossify.gallery.helpers.DUPLICATE_DIRS
 import org.fossify.gallery.models.ThumbnailItem
 import org.fossify.gallery.models.ThumbnailSection
 import java.io.File
+import java.math.BigInteger
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.io.IOException
 
 class MediaActivity : SimpleActivity(), MediaOperationsListener {
@@ -136,6 +140,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private var mIsGettingMedia = false
     private var mAllowPickingMultiple = false
     private var mShowAll = false
+    private val mDuplicateDirs by lazy { intent.getStringArrayListExtra(DUPLICATE_DIRS) }
     private var mLoadedInitialPhotos = false
     private var mShowLoadingIndicator = true
     private var mWasFullscreenViewOpen = false
@@ -476,7 +481,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun tryLoadGallery() {
         requestMediaPermissions {
-            val dirName = when (mPath) {
+            val dirName = if (mDuplicateDirs != null) getString(R.string.find_duplicates) else when (mPath) {
                 FAVORITES -> getString(org.fossify.commons.R.string.favorites)
                 RECYCLE_BIN -> getString(org.fossify.commons.R.string.recycle_bin)
                 config.OTGPath -> getString(org.fossify.commons.R.string.usb)
@@ -510,7 +515,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private fun getMediaAdapter() = binding.mediaGrid.adapter as? MediaAdapter
 
     private fun setupAdapter() {
-        if (!mShowAll && isDirEmpty()) {
+        if (!mShowAll && mDuplicateDirs == null && isDirEmpty()) {
             return
         }
 
@@ -682,6 +687,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         }
 
         mIsGettingMedia = true
+        mDuplicateDirs?.let { findDuplicates(it); return }
         if (mLoadedInitialPhotos) {
             startAsyncTask()
         } else {
@@ -702,6 +708,31 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         }
 
         mLoadedInitialPhotos = true
+    }
+
+    private fun findDuplicates(dirs: List<String>) = ensureBackgroundThread {
+        val buffer = ByteArray(1 shl 16)
+        val groups = dirs.flatMap { mediaDB.getMediaUnderPath(it) }.distinctBy { it.path.lowercase() }
+            .filter { it.size > 0 }.groupBy { it.size }.values.filter { it.size > 1 }
+            .flatMap { sameSize ->
+                sameSize.groupBy { medium ->
+                    runCatching {
+                        DigestInputStream(File(medium.path).inputStream(), MessageDigest.getInstance("MD5")).use {
+                            while (it.read(buffer) >= 0) Unit
+                            BigInteger(1, it.messageDigest.digest())
+                        }
+                    }.getOrNull()
+                }.filterKeys { it != null }.values
+            }
+            .filter { it.size > 1 }
+            .map { group -> group.sortedWith(compareBy({ if (it.taken > 0) it.taken else it.modified }, { it.path.length })) }
+        val items = ArrayList<ThumbnailItem>()
+        groups.forEach { items.add(ThumbnailSection(it.first().name)); items.addAll(it) }
+        gotMedia(items, true)
+        runOnUiThread {
+            if (groups.isEmpty()) toast(R.string.no_duplicates_found)
+            getMediaAdapter()?.selectPaths(groups.flatMap { it.drop(1) }.map { it.path }.toSet())
+        }
     }
 
     private fun startAsyncTask() {
