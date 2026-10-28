@@ -71,6 +71,7 @@ import org.fossify.gallery.helpers.NEAR_DUPLICATES
 import org.fossify.gallery.databinding.DirectoryItemGridRoundedCornersBinding
 import org.fossify.gallery.databinding.DirectoryItemGridSquareBinding
 import org.fossify.gallery.databinding.DirectoryItemListBinding
+import org.fossify.gallery.dialogs.PickDirectoryDialog
 import org.fossify.gallery.dialogs.ConfirmDeleteFolderDialog
 import org.fossify.gallery.dialogs.ExcludeFolderDialog
 import org.fossify.gallery.dialogs.PickMediumDialog
@@ -637,7 +638,7 @@ class DirectoryAdapter(
             val dir = getFirstSelectedItem() ?: return
             val path = dir.path
             val drawable = resources.getDrawable(R.drawable.shortcut_image).mutate()
-            val coverThumbnail = config.parseAlbumCovers().firstOrNull { it.tmb == dir.path }?.tmb ?: dir.tmb
+            val coverThumbnail = config.parseAlbumCovers().firstOrNull { it.path == dir.path }?.tmb ?: dir.tmb
             activity.getShortcutImage(coverThumbnail, drawable) {
                 val intent = Intent(activity, MediaActivity::class.java)
                 intent.action = Intent.ACTION_VIEW
@@ -775,6 +776,8 @@ class DirectoryAdapter(
         if (useDefault) {
             val albumCovers = getAlbumCoversWithout(path)
             storeCovers(albumCovers)
+        } else if (getFirstSelectedItem()?.containsMediaFilesDirectly == false) {
+            PickDirectoryDialog(activity, path, true, true, false, false) { pickMediumFrom(path, it) }
         } else {
             pickMediumFrom(path, path)
         }
@@ -785,9 +788,11 @@ class DirectoryAdapter(
             if (File(it).isDirectory) {
                 pickMediumFrom(targetFolder, it)
             } else {
-                val albumCovers = getAlbumCoversWithout(path)
+                val albumCovers = getAlbumCoversWithout(targetFolder)
                 val cover = AlbumCover(targetFolder, it)
                 albumCovers.add(cover)
+                dirs.firstOrNull { dir -> dir.path == targetFolder }?.tmb = it
+                notifyDataSetChanged()
                 storeCovers(albumCovers)
             }
         }

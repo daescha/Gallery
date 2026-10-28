@@ -321,7 +321,8 @@ private fun Context.addParentWithoutMediaFiles(into: ArrayList<Directory>, path:
         val directory = Directory(
             id = newDirId + 1,
             path = path,
-            tmb = subDirs.first().tmb,
+            tmb = config.parseAlbumCovers().firstOrNull { it.path.equals(path, true) && getDoesFilePathExist(it.tmb) }?.tmb
+                ?: subDirs.first().tmb,
             name = getFolderNameFromPath(path),
             mediaCnt = subDirs.sumOf { it.mediaCnt },
             modified = lastModified,
