@@ -263,12 +263,14 @@ fun Context.getDirsToShow(
     currentPathPrefix: String
 ): ArrayList<Directory> {
     return if (config.groupDirectSubfolders) {
-        dirs.forEach {
+        // counts are computed on copies, as concurrent refreshes share the same directory objects
+        val groupedDirs = dirs.mapTo(ArrayList()) { it.copy() }
+        groupedDirs.forEach {
             it.subfoldersCount = 0
             it.subfoldersMediaCount = it.mediaCnt
         }
 
-        val filledDirs = fillWithSharedDirectParents(dirs)
+        val filledDirs = fillWithSharedDirectParents(groupedDirs)
         val parentDirs = getDirectParentSubfolders(filledDirs, currentPathPrefix)
         updateSubfolderCounts(filledDirs, parentDirs)
 
@@ -280,8 +282,9 @@ fun Context.getDirsToShow(
                 } == null && it.path.equals(currentPathPrefix, true)
             }
 
-            currentFolder?.apply {
+            currentFolder?.copy()?.apply {
                 subfoldersCount = 1
+                subfoldersMediaCount = mediaCnt
                 parentDirs.add(this)
             }
         }
