@@ -731,7 +731,11 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         gotMedia(items, true)
         runOnUiThread {
             if (groups.isEmpty()) toast(R.string.no_duplicates_found)
-            getMediaAdapter()?.selectPaths(groups.flatMap { it.drop(1) }.map { it.path }.toSet())
+            getMediaAdapter()?.apply {
+                showFolders = true
+                notifyDataSetChanged()
+                selectPaths(groups.flatMap { it.drop(1) }.map { it.path }.toSet())
+            }
         }
     }
 

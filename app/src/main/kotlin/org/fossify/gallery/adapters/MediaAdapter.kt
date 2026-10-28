@@ -31,6 +31,7 @@ import org.fossify.commons.extensions.getParentPath
 import org.fossify.commons.extensions.getTimeFormat
 import org.fossify.commons.extensions.handleDeletePasswordProtection
 import org.fossify.commons.extensions.hasOTGConnected
+import org.fossify.commons.extensions.humanizePath
 import org.fossify.commons.extensions.internalStoragePath
 import org.fossify.commons.extensions.isAStorageRootFolder
 import org.fossify.commons.extensions.isAccessibleWithSAFSdk30
@@ -120,6 +121,7 @@ class MediaAdapter(
     private var animateGifs = config.animateGifs
     private var cropThumbnails = config.cropThumbnails
     private var displayFilenames = config.displayFileNames
+    var showFolders = false
     private var showFileTypes = config.showThumbnailFileTypes
 
     var sorting = config.getFolderSorting(if (config.showAll) SHOW_ALL else path)
@@ -703,8 +705,8 @@ class MediaAdapter(
                 fileType?.beGone()
             }
 
-            mediumName.beVisibleIf(displayFilenames || isListViewType)
-            mediumName.text = medium.name
+            mediumName.beVisibleIf(displayFilenames || isListViewType || showFolders)
+            mediumName.text = if (showFolders) "${activity.humanizePath(medium.parentPath)}/${medium.name}" else medium.name
             mediumName.tag = medium.path
 
             val showVideoDuration = medium.isVideo() && config.showThumbnailVideoDuration
