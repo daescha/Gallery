@@ -792,13 +792,22 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 ?: grid(medium.path, 16)?.also { (cells, pixels) ->
                     val hex = cells.joinToString("") { "%02x".format(it) }
                     cache[medium.path] = listOf(medium.path, "${medium.size}", "${medium.modified}", hex, "$pixels")
+                    runCatching { cacheFile.appendText(cache[medium.path]!!.joinToString("\t", postfix = "\n")) }
                 } ?: return@mapIndexedNotNull null
             mPixels[medium.path] = pixels
             Triple(medium, cells, cells.average())
         }
-        runCatching { cacheFile.writeText(cache.values.joinToString("\n") { it.joinToString("\t") }) }
+        runCatching { cacheFile.writeText(cache.values.joinToString("") { it.joinToString("\t", postfix = "\n") }) }
 
         val fine = HashMap<String, IntArray?>()
+        val fineDir = File(cacheDir, "near_fine").apply { mkdirs() }
+        val fineGrid = { m: Medium ->
+            fine.getOrPut(m.path) {
+                val file = File(fineDir, "%08x_${m.size}_${m.modified}".format(m.path.hashCode()))
+                runCatching { file.readBytes() }.getOrNull()?.let { bytes -> IntArray(bytes.size) { bytes[it].toInt() and 0xff } }
+                    ?: grid(m.path, 128)?.first?.also { cells -> runCatching { file.writeBytes(ByteArray(cells.size) { cells[it].toByte() }) } }
+            }
+        }
         val parent = IntArray(signed.size) { it }
         fun root(i: Int): Int = if (parent[i] == i) i else root(parent[i]).also { parent[i] = it }
         var compared = 0
@@ -810,8 +819,8 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 val (mb, cb, avgB) = signed[sorted[b]]
                 if (avgB - avgA > 3) break
                 if (ca.indices.sumOf { abs(ca[it] - cb[it]) } > 3 * ca.size) continue
-                val fa = fine.getOrPut(ma.path) { grid(ma.path, 128)?.first } ?: continue
-                val fb = fine.getOrPut(mb.path) { grid(mb.path, 128)?.first } ?: continue
+                val fa = fineGrid(ma) ?: continue
+                val fb = fineGrid(mb) ?: continue
                 // every 8x8 block must match; a resize or re-encode stays far below this, different text goes far above
                 val matches = fa.size == fb.size && (0 until fa.size / 128 / 8).all { by ->
                     (0 until 16).all { bx ->
