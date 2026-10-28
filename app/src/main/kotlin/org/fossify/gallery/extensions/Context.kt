@@ -461,7 +461,7 @@ fun Context.updateSubfolderCounts(
             }
 
             if (
-                child.path.startsWith(parentDir.path, true)
+                child.path.startsWith(parentDir.path.trimEnd('/') + "/", true)
                 && parentDir.path.length > longestSharedPath.length
             ) {
                 longestSharedPath = parentDir.path
@@ -479,9 +479,11 @@ fun Context.updateSubfolderCounts(
                     subfoldersCount++
                 }
 
-                if (path != child.path) {
-                    subfoldersMediaCount += child.mediaCnt
-                }
+            }
+
+            // generated parents hold the sum of their subfolders, so only folders with own media are counted
+            if (path != child.path && child.containsMediaFilesDirectly) {
+                subfoldersMediaCount += child.mediaCnt
             }
         }
     }
