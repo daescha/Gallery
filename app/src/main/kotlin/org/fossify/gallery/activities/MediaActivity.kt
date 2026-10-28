@@ -749,9 +749,19 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     }
 
     private fun autoClean() {
+        val copySuffix = Regex(""" \(\d+\)$""")
+        val word = Regex("""\p{Lu}?\p{Ll}{2,}|\p{Lu}{3,6}""")
+        val nameScore = { medium: Medium ->
+            medium.name.substringBeforeLast('.').replace(copySuffix, "").split(Regex("""[^\p{L}\p{N}]+"""))
+                .filter { word.matches(it) }.sumOf { it.length }
+        }
         val paths = mDuplicateGroups.flatMap { group ->
             val groupPaths = group.map { it.path.lowercase() }.toSet()
-            group.filter { it.path.endsWith(".jpeg", true) && "${it.path.dropLast(5)}.jpg".lowercase() in groupPaths }
+            val jpegCopies = group.filter { it.path.endsWith(".jpeg", true) && "${it.path.dropLast(5)}.jpg".lowercase() in groupPaths }
+            // groups are sorted oldest first and maxWith keeps the first maximum, so ties keep the oldest copy
+            val keeper = (group - jpegCopies.toSet()).maxWith(compareBy(nameScore, { !copySuffix.containsMatchIn(it.name.substringBeforeLast('.')) }))
+            val sameFolder = group.all { it.parentPath.equals(group.first().parentPath, true) }
+            jpegCopies + if (sameFolder) group - keeper else emptyList()
         }.map { it.path }.toSet()
         if (paths.isEmpty()) {
             toast(R.string.nothing_to_auto_clean)
