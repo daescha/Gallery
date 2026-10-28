@@ -87,6 +87,7 @@ import org.fossify.gallery.dialogs.ChangeSortingDialog
 import org.fossify.gallery.dialogs.ChangeViewTypeDialog
 import org.fossify.gallery.dialogs.FilterMediaDialog
 import org.fossify.gallery.dialogs.GrantAllFilesDialog
+import org.fossify.gallery.extensions.showProgressText
 import org.fossify.gallery.extensions.addTempFolderIfNeeded
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.createDirectoryFromMedia
@@ -1182,10 +1183,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         )
         mLastMediaFetcher!!.prefetchFolderListings(dirs.map { it.path }.filter { it != FAVORITES && it != RECYCLE_BIN }, folderNoMediaStatuses)
         try {
-            for (directory in dirs) {
+            for ((index, directory) in dirs.withIndex()) {
                 if (mShouldStopFetching || isDestroyed || isFinishing) {
                     return
                 }
+
+                showProgressText(binding.directoriesProgress, R.string.checking_folders, index + 1, dirs.size)
 
                 val sorting = config.getFolderSorting(directory.path)
                 val grouping = config.getFolderGrouping(directory.path)
@@ -1307,10 +1310,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         }
 
         // check the remaining folders which were not cached at all yet
-        for (folder in foldersToScan) {
+        for ((index, folder) in foldersToScan.withIndex()) {
             if (mShouldStopFetching || isDestroyed || isFinishing) {
                 return
             }
+
+            showProgressText(binding.directoriesProgress, R.string.checking_folders, index + 1, foldersToScan.size)
 
             val sorting = config.getFolderSorting(folder)
             val grouping = config.getFolderGrouping(folder)
@@ -1382,6 +1387,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
 
         runOnUiThread {
             binding.directoriesRefreshLayout.isRefreshing = false
+            binding.directoriesProgress.beGone()
             checkPlaceholderVisibility(dirs)
         }
 

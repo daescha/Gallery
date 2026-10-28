@@ -50,6 +50,7 @@
     <string name="portraits">Portraits</string>
     <string name="find_duplicates">Find duplicates</string>
     <string name="duplicates_reading">Reading %1$d / %2$d</string>
+    <string name="checking_folders">Checking folders %1$d / %2$d</string>
     <string name="duplicates_comparing">Comparing %1$d / %2$d</string>
     <string name="find_near_duplicates">Find near duplicates</string>
     <string name="no_duplicates_found">No duplicates found</string>

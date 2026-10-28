@@ -76,6 +76,7 @@ import org.fossify.gallery.dialogs.ChangeSortingDialog
 import org.fossify.gallery.dialogs.ChangeViewTypeDialog
 import org.fossify.gallery.dialogs.FilterMediaDialog
 import org.fossify.gallery.dialogs.GrantAllFilesDialog
+import org.fossify.gallery.extensions.showProgressText
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.deleteDBPath
 import org.fossify.gallery.extensions.directoryDB
@@ -149,7 +150,6 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private var mDuplicateGroups = listOf<List<Medium>>()
     private val mNearDuplicates by lazy { intent.getBooleanExtra(NEAR_DUPLICATES, false) }
     private val mPixels = HashMap<String, Long>()
-    private var mLastProgressUpdate = 0L
     private var mLoadedInitialPhotos = false
     private var mShowLoadingIndicator = true
     private var mWasFullscreenViewOpen = false
@@ -729,7 +729,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         val groups = (if (mNearDuplicates) nearDuplicateGroups(media) else sameSizes
             .flatMap { sameSize ->
                 sameSize.groupBy { medium ->
-                    showDuplicatesProgress(R.string.duplicates_reading, ++hashed, sameSizes.sumOf { it.size })
+                    showProgressText(binding.duplicatesProgress, R.string.duplicates_reading, ++hashed, sameSizes.sumOf { it.size })
                     runCatching {
                         DigestInputStream(File(medium.path).inputStream(), MessageDigest.getInstance("MD5")).use {
                             while (it.read(buffer) >= 0) Unit
@@ -759,13 +759,6 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         }
     }
 
-    private fun showDuplicatesProgress(label: Int, done: Int, total: Int) {
-        val now = System.currentTimeMillis()
-        if (done < total && now - mLastProgressUpdate < 100) return
-        mLastProgressUpdate = now
-        runOnUiThread { binding.duplicatesProgress.apply { text = getString(label, done, total); beVisible() } }
-    }
-
     private fun nearDuplicateGroups(media: List<Medium>): List<List<Medium>> {
         val luma = { c: Int -> (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000 }
         // box-averaged grayscale grid, w cells wide with the image's aspect ratio, plus the image's pixel count
@@ -793,7 +786,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             .map { it.split('\t') }.filter { it.size == 5 }.associateBy { it[0] }.toMutableMap()
         val images = media.filter { it.isImage() || it.isRaw() }
         val signed = images.mapIndexedNotNull { index, medium ->
-            showDuplicatesProgress(R.string.duplicates_reading, index + 1, images.size)
+            showProgressText(binding.duplicatesProgress, R.string.duplicates_reading, index + 1, images.size)
             val cached = cache[medium.path]?.takeIf { it[1] == medium.size.toString() && it[2] == medium.modified.toString() }
             val (cells, pixels) = cached?.let { it[3].chunked(2).map { hex -> hex.toInt(16) }.toIntArray() to it[4].toLong() }
                 ?: grid(medium.path, 16)?.also { (cells, pixels) ->
@@ -812,7 +805,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         signed.indices.groupBy { signed[it].second.size }.values.forEach { bucket ->
             val sorted = bucket.sortedBy { signed[it].third }
             for (a in sorted.indices) for (b in a + 1 until sorted.size) {
-                if (b == a + 1) showDuplicatesProgress(R.string.duplicates_comparing, ++compared, signed.size)
+                if (b == a + 1) showProgressText(binding.duplicatesProgress, R.string.duplicates_comparing, ++compared, signed.size)
                 val (ma, ca, avgA) = signed[sorted[a]]
                 val (mb, cb, avgB) = signed[sorted[b]]
                 if (avgB - avgA > 3) break

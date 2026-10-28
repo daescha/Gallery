@@ -1,5 +1,6 @@
 package org.fossify.gallery.extensions
 
+import android.widget.TextView
 import android.app.Activity
 import android.content.ContentProviderOperation
 import android.content.ContentValues
@@ -1071,4 +1072,12 @@ fun Activity.proposeNewFilePath(uri: Uri): Pair<String, Boolean> {
     }
 
     return Pair(newPath, shouldAppendFilename)
+}
+
+// the view's tag holds the last update time so fast loops redraw the text at most every 100 ms
+fun Activity.showProgressText(view: TextView, label: Int, done: Int, total: Int) {
+    val now = System.currentTimeMillis()
+    if (done < total && now - ((view.tag as? Long) ?: 0L) < 100) return
+    view.tag = now
+    runOnUiThread { view.text = getString(label, done, total); view.beVisible() }
 }
