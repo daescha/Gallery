@@ -818,7 +818,9 @@ class DirectoryAdapter(
             dirs = directories
             fillLockedFolders()
             notifyDataSetChanged()
-            finishActMode()
+            // a refresh keeps a running selection, so background rescans do not clear it
+            selectedKeys.retainAll(dirs.map { it.path.hashCode() }.toSet())
+            if (selectedKeys.isEmpty()) finishActMode()
         }
     }
 

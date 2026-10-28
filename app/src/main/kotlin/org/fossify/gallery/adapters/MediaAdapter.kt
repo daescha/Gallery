@@ -631,7 +631,9 @@ class MediaAdapter(
             currentMediaHash = thumbnailItems.hashCode()
             media = thumbnailItems
             notifyDataSetChanged()
-            finishActMode()
+            // a refresh keeps a running selection, so background rescans do not clear it
+            selectedKeys.retainAll(media.mapNotNull { (it as? Medium)?.path?.hashCode() }.toSet())
+            if (selectedKeys.isEmpty()) finishActMode()
         }
     }
 
