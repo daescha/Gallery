@@ -23,6 +23,14 @@
         app:showDelay="500"
         tools:visibility="visible" />
 
+    <org.fossify.commons.views.MyTextView
+        android:id="@+id/duplicates_progress"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:paddingTop="96dp"
+        android:visibility="gone" />
+
     <RelativeLayout
         android:id="@+id/media_holder"
         android:layout_width="match_parent"

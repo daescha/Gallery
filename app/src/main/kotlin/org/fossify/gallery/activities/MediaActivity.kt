@@ -149,6 +149,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private var mDuplicateGroups = listOf<List<Medium>>()
     private val mNearDuplicates by lazy { intent.getBooleanExtra(NEAR_DUPLICATES, false) }
     private val mPixels = HashMap<String, Long>()
+    private var mLastProgressUpdate = 0L
     private var mLoadedInitialPhotos = false
     private var mShowLoadingIndicator = true
     private var mWasFullscreenViewOpen = false
@@ -723,9 +724,12 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private fun findDuplicates(dirs: List<String>) = ensureBackgroundThread {
         val buffer = ByteArray(1 shl 16)
         val media = dirs.flatMap { mediaDB.getMediaUnderPath(it) }.distinctBy { it.path.lowercase() }.filter { it.size > 0 }
-        val groups = (if (mNearDuplicates) nearDuplicateGroups(media) else media.groupBy { it.size }.values.filter { it.size > 1 }
+        val sameSizes = if (mNearDuplicates) emptyList() else media.groupBy { it.size }.values.filter { it.size > 1 }
+        var hashed = 0
+        val groups = (if (mNearDuplicates) nearDuplicateGroups(media) else sameSizes
             .flatMap { sameSize ->
                 sameSize.groupBy { medium ->
+                    showDuplicatesProgress(R.string.duplicates_reading, ++hashed, sameSizes.sumOf { it.size })
                     runCatching {
                         DigestInputStream(File(medium.path).inputStream(), MessageDigest.getInstance("MD5")).use {
                             while (it.read(buffer) >= 0) Unit
@@ -741,6 +745,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         groups.forEach { items.add(ThumbnailSection(it.first().name)); items.addAll(it) }
         gotMedia(items, true)
         runOnUiThread {
+            binding.duplicatesProgress.beGone()
             if (groups.isEmpty()) toast(R.string.no_duplicates_found)
             getMediaAdapter()?.apply {
                 showFolders = true
@@ -752,6 +757,13 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 autoClean()
             }
         }
+    }
+
+    private fun showDuplicatesProgress(label: Int, done: Int, total: Int) {
+        val now = System.currentTimeMillis()
+        if (done < total && now - mLastProgressUpdate < 100) return
+        mLastProgressUpdate = now
+        runOnUiThread { binding.duplicatesProgress.apply { text = getString(label, done, total); beVisible() } }
     }
 
     private fun nearDuplicateGroups(media: List<Medium>): List<List<Medium>> {
@@ -779,13 +791,15 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         val cacheFile = File(cacheDir, "near_duplicates.txt")
         val cache = runCatching { cacheFile.readLines() }.getOrDefault(emptyList())
             .map { it.split('\t') }.filter { it.size == 5 }.associateBy { it[0] }.toMutableMap()
-        val signed = media.filter { it.isImage() || it.isRaw() }.mapNotNull { medium ->
+        val images = media.filter { it.isImage() || it.isRaw() }
+        val signed = images.mapIndexedNotNull { index, medium ->
+            showDuplicatesProgress(R.string.duplicates_reading, index + 1, images.size)
             val cached = cache[medium.path]?.takeIf { it[1] == medium.size.toString() && it[2] == medium.modified.toString() }
             val (cells, pixels) = cached?.let { it[3].chunked(2).map { hex -> hex.toInt(16) }.toIntArray() to it[4].toLong() }
                 ?: grid(medium.path, 16)?.also { (cells, pixels) ->
                     val hex = cells.joinToString("") { "%02x".format(it) }
                     cache[medium.path] = listOf(medium.path, "${medium.size}", "${medium.modified}", hex, "$pixels")
-                } ?: return@mapNotNull null
+                } ?: return@mapIndexedNotNull null
             mPixels[medium.path] = pixels
             Triple(medium, cells, cells.average())
         }
@@ -794,9 +808,11 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         val fine = HashMap<String, IntArray?>()
         val parent = IntArray(signed.size) { it }
         fun root(i: Int): Int = if (parent[i] == i) i else root(parent[i]).also { parent[i] = it }
+        var compared = 0
         signed.indices.groupBy { signed[it].second.size }.values.forEach { bucket ->
             val sorted = bucket.sortedBy { signed[it].third }
             for (a in sorted.indices) for (b in a + 1 until sorted.size) {
+                if (b == a + 1) showDuplicatesProgress(R.string.duplicates_comparing, ++compared, signed.size)
                 val (ma, ca, avgA) = signed[sorted[a]]
                 val (mb, cb, avgB) = signed[sorted[b]]
                 if (avgB - avgA > 3) break
