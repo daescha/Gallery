@@ -832,8 +832,9 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                     val height = textureView.height.toFloat()
                     if (videoSize.height == 0 || width == 0f || height == 0f) return
                     val ratio = (videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height) / (width / height)
+                    val fit: (Float, Float) -> Float = if (config.cropThumbnails) ::maxOf else ::minOf
                     textureView.setTransform(Matrix().apply {
-                        setScale(maxOf(ratio, 1f), maxOf(1f / ratio, 1f), width / 2, height / 2)
+                        setScale(fit(ratio, 1f), fit(1f / ratio, 1f), width / 2, height / 2)
                     })
                 }
 
