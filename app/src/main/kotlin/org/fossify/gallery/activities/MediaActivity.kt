@@ -119,6 +119,7 @@ import org.fossify.gallery.helpers.VIDEO_PLAYER_APP
 import org.fossify.gallery.helpers.VIDEO_PLAYER_SYSTEM
 import org.fossify.gallery.interfaces.MediaOperationsListener
 import org.fossify.gallery.models.Medium
+import org.fossify.gallery.helpers.AUTO_CLEAN
 import org.fossify.gallery.helpers.DUPLICATE_DIRS
 import org.fossify.gallery.models.ThumbnailItem
 import org.fossify.gallery.models.ThumbnailSection
@@ -739,6 +740,10 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 showFolders = true
                 notifyDataSetChanged()
                 selectPaths(groups.flatMap { it.drop(1) }.map { it.path }.toSet())
+            }
+            if (intent.getBooleanExtra(AUTO_CLEAN, false) && groups.isNotEmpty()) {
+                intent.removeExtra(AUTO_CLEAN)
+                autoClean()
             }
         }
     }

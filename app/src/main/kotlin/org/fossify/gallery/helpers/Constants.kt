@@ -152,6 +152,7 @@ const val EXOPLAYER_MAX_BUFFER_MS = 8000
 
 const val DIRECTORY = "directory"
 const val DUPLICATE_DIRS = "duplicate_dirs"
+const val AUTO_CLEAN = "auto_clean"
 const val MEDIUM = "medium"
 const val PATH = "path"
 const val GET_IMAGE_INTENT = "get_image_intent"
