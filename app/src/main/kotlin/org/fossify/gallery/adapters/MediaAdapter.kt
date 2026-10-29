@@ -113,6 +113,7 @@ class MediaAdapter(
     private val ITEM_MEDIUM_PHOTO = 2
 
     private var pendingTap: Pair<ViewHolder, Runnable>? = null
+    private var rangeAnchor = -1
     private val config = activity.config
     private val viewType = config.getFolderViewType(if (config.showAll) SHOW_ALL else path)
     private val isListViewType = viewType == VIEW_TYPE_LIST
@@ -158,17 +159,26 @@ class MediaAdapter(
         return createViewHolder(binding.root)
     }
 
-    // A tap waits for a possible second tap on the same thumbnail, which selects it like a long press
+    // A double tap starts selection like a long press, and in selection mode selects everything from the anchor to it
     private fun onThumbnailTap(holder: ViewHolder, item: Any) {
         val pending = pendingTap
         if (pending != null) recyclerView.removeCallbacks(pending.second)
         pendingTap = null
-        when {
-            actModeCallback.isSelectable -> holder.viewClicked(item)
-            pending?.first == holder -> holder.viewLongClicked()
-            else -> pendingTap = holder to Runnable { pendingTap = null; holder.viewClicked(item) }.also {
-                recyclerView.postDelayed(it, ViewConfiguration.getDoubleTapTimeout().toLong())
+        val position = holder.bindingAdapterPosition
+        val selecting = actModeCallback.isSelectable
+        if (pending?.first == holder) {
+            if (!selecting) {
+                holder.viewLongClicked()
+            } else if (rangeAnchor != -1) {
+                selectItemRange(rangeAnchor, position, minOf(rangeAnchor, position), maxOf(rangeAnchor, position))
             }
+            rangeAnchor = position
+            return
+        }
+
+        if (selecting) holder.viewClicked(item)
+        pendingTap = holder to Runnable { pendingTap = null; if (selecting) rangeAnchor = position else holder.viewClicked(item) }.also {
+            recyclerView.postDelayed(it, ViewConfiguration.getDoubleTapTimeout().toLong())
         }
     }
 
@@ -272,7 +282,9 @@ class MediaAdapter(
 
     override fun onActionModeCreated() {}
 
-    override fun onActionModeDestroyed() {}
+    override fun onActionModeDestroyed() {
+        rangeAnchor = -1
+    }
 
     override fun onViewRecycled(holder: ViewHolder) {
         super.onViewRecycled(holder)
