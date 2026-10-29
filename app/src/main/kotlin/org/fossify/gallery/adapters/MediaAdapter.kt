@@ -6,6 +6,7 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.view.Menu
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.Toast
@@ -111,6 +112,7 @@ class MediaAdapter(
     private val ITEM_MEDIUM_VIDEO_PORTRAIT = 1
     private val ITEM_MEDIUM_PHOTO = 2
 
+    private var pendingTap: Pair<ViewHolder, Runnable>? = null
     private val config = activity.config
     private val viewType = config.getFolderViewType(if (config.showAll) SHOW_ALL else path)
     private val isListViewType = viewType == VIEW_TYPE_LIST
@@ -156,6 +158,20 @@ class MediaAdapter(
         return createViewHolder(binding.root)
     }
 
+    // A tap waits for a possible second tap on the same thumbnail, which selects it like a long press
+    private fun onThumbnailTap(holder: ViewHolder, item: Any) {
+        val pending = pendingTap
+        if (pending != null) recyclerView.removeCallbacks(pending.second)
+        pendingTap = null
+        when {
+            actModeCallback.isSelectable -> holder.viewClicked(item)
+            pending?.first == holder -> holder.viewLongClicked()
+            else -> pendingTap = holder to Runnable { pendingTap = null; holder.viewClicked(item) }.also {
+                recyclerView.postDelayed(it, ViewConfiguration.getDoubleTapTimeout().toLong())
+            }
+        }
+    }
+
     override fun onBindViewHolder(holder: MyRecyclerViewAdapter.ViewHolder, position: Int) {
         val tmbItem = media.getOrNull(position) ?: return
         val allowLongPress = (!isAGetIntent || allowMultiplePicks) && tmbItem is Medium
@@ -165,7 +181,7 @@ class MediaAdapter(
             } else {
                 setupSection(itemView, tmbItem as ThumbnailSection)
             }
-        }
+        }.apply { if (allowLongPress) setOnClickListener { onThumbnailTap(holder, tmbItem) } }
         bindViewHolder(holder)
     }
 
