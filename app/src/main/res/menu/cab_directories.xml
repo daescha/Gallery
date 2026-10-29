@@ -59,6 +59,10 @@
         android:title="@string/auto_clean_duplicates"
         app:showAsAction="never" />
     <item
+        android:id="@+id/cab_auto_clean_near_duplicates"
+        android:title="@string/auto_clean_near_duplicates"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/cab_hide"
         android:icon="@drawable/ic_hide_vector"
         android:title="@string/hide_folder"
