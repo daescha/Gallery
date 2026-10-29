@@ -131,6 +131,7 @@ import org.fossify.gallery.helpers.MONTH_MILLISECONDS
 import org.fossify.gallery.helpers.MediaFetcher
 import org.fossify.gallery.helpers.PICKED_PATHS
 import org.fossify.gallery.helpers.RECYCLE_BIN
+import org.fossify.gallery.helpers.SEARCH_FOLDERS
 import org.fossify.gallery.helpers.SET_WALLPAPER_INTENT
 import org.fossify.gallery.helpers.SHOW_ALL
 import org.fossify.gallery.helpers.SHOW_TEMP_HIDDEN_DURATION
@@ -173,6 +174,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     private var mIsGettingDirs = false
     private var mLoadedInitialPhotos = false
     private var mShouldStopFetching = false
+    private var mSearchFolders = false
     private var mWasDefaultFolderChecked = false
     private var mWasMediaManagementPromptShown = false
     private var mLatestMediaId = 0L
@@ -394,6 +396,17 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val query = intent.getStringExtra(SEARCH_FOLDERS) ?: return
+        mSearchFolders = true
+        binding.mainMenu.binding.topToolbarSearch.apply {
+            requestFocus()
+            setText(query)
+            setSelection(query.length)
+        }
+    }
+
     override fun onBackPressedCompat(): Boolean {
         return if (binding.mainMenu.isSearchOpen) {
             binding.mainMenu.closeSearch()
@@ -501,9 +514,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         binding.mainMenu.setupMenu()
 
         binding.mainMenu.onSearchOpenListener = {
-            if (config.searchAllFilesByDefault) {
+            if (config.searchAllFilesByDefault && !mSearchFolders) {
                 launchSearchActivity()
             }
+            mSearchFolders = false
         }
 
         binding.mainMenu.onSearchTextChangedListener = { text ->

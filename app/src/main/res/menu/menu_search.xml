@@ -6,4 +6,9 @@
         android:icon="@drawable/ic_label_vector"
         android:title="@string/toggle_filename"
         app:showAsAction="always" />
+    <item
+        android:id="@+id/search_folders"
+        android:icon="@drawable/ic_folder_vector"
+        android:title="@string/search_folders"
+        app:showAsAction="always" />
 </menu>

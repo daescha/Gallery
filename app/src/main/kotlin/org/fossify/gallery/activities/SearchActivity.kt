@@ -19,6 +19,7 @@ import org.fossify.gallery.extensions.*
 import org.fossify.gallery.helpers.GridSpacingItemDecoration
 import org.fossify.gallery.helpers.MediaFetcher
 import org.fossify.gallery.helpers.PATH
+import org.fossify.gallery.helpers.SEARCH_FOLDERS
 import org.fossify.gallery.helpers.SHOW_ALL
 import org.fossify.gallery.helpers.VIDEO_PLAYER_APP
 import org.fossify.gallery.helpers.VIDEO_PLAYER_SYSTEM
@@ -46,6 +47,8 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
             padBottomImeAndSystem = listOf(binding.searchGrid)
         )
         binding.searchEmptyTextPlaceholder.setTextColor(getProperTextColor())
+        binding.searchEmptyTextPlaceholder.text = getString(org.fossify.commons.R.string.loading)
+        binding.searchEmptyTextPlaceholder.beVisible()
         getAllMedia()
         binding.searchFastscroller.updateColors(getProperPrimaryColor())
     }
@@ -84,6 +87,14 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
         binding.searchMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
                 R.id.toggle_filename -> toggleFilenameVisibility()
+                R.id.search_folders -> {
+                    Intent(this, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        putExtra(SEARCH_FOLDERS, mLastSearchedText)
+                        startActivity(this)
+                    }
+                    finish()
+                }
                 else -> return@setOnMenuItemClickListener false
             }
             return@setOnMenuItemClickListener true
@@ -97,7 +108,9 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
     private fun textChanged(text: String) {
         ensureBackgroundThread {
             try {
-                val filtered = mAllMedia.filter { it is Medium && it.name.contains(text, true) } as ArrayList
+                val filtered = mAllMedia.filter {
+                    it is Medium && (it.name.contains(text, true) || it.parentPath.getFilenameFromPath().contains(text, true))
+                } as ArrayList
                 filtered.sortBy { it is Medium && !it.name.startsWith(text, true) }
                 val grouped = MediaFetcher(applicationContext).groupMedia(filtered as ArrayList<Medium>, "")
                 runOnUiThread {
@@ -128,7 +141,10 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
             }
             setupLayoutManager()
             handleGridSpacing(mAllMedia)
+            binding.searchEmptyTextPlaceholder.beGoneIf(mAllMedia.isNotEmpty())
+            if (mLastSearchedText.isNotEmpty()) textChanged(mLastSearchedText)
         } else if (mLastSearchedText.isEmpty()) {
+            binding.searchEmptyTextPlaceholder.beGoneIf(mAllMedia.isNotEmpty())
             (currAdapter as MediaAdapter).updateMedia(mAllMedia)
             handleGridSpacing(mAllMedia)
         } else {
@@ -232,24 +248,22 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
             runOnUiThread {
                 setupAdapter()
             }
-            startAsyncTask(false)
+            startAsyncTask()
         }
     }
 
-    private fun startAsyncTask(updateItems: Boolean) {
+    private fun startAsyncTask() {
         mCurrAsyncTask?.stopFetching()
         mCurrAsyncTask = GetMediaAsynctask(applicationContext, "", showAll = true) {
             mAllMedia = it.clone() as ArrayList<ThumbnailItem>
-            if (updateItems) {
-                textChanged(mLastSearchedText)
-            }
+            runOnUiThread { setupAdapter() }
         }
 
         mCurrAsyncTask!!.execute()
     }
 
     override fun refreshItems() {
-        startAsyncTask(true)
+        startAsyncTask()
     }
 
     override fun tryDeleteFiles(fileDirItems: ArrayList<FileDirItem>, skipRecycleBin: Boolean) {
