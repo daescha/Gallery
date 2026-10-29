@@ -15,9 +15,9 @@
         android:title="@string/delete"
         app:showAsAction="always" />
     <item
-        android:id="@+id/menu_share"
-        android:icon="@drawable/ic_share_vector"
-        android:title="@string/share"
+        android:id="@+id/menu_search_with_lens"
+        android:icon="@drawable/ic_search_vector"
+        android:title="@string/search_with_lens"
         app:showAsAction="always" />
     <item
         android:id="@+id/menu_rotate"
@@ -81,8 +81,9 @@
         android:title="@string/open_with"
         app:showAsAction="never" />
     <item
-        android:id="@+id/menu_search_with_lens"
-        android:title="@string/search_with_lens"
+        android:id="@+id/menu_share"
+        android:icon="@drawable/ic_share_vector"
+        android:title="@string/share"
         app:showAsAction="never" />
     <item
         android:id="@+id/menu_set_as"
