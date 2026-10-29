@@ -1549,7 +1549,11 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         } else {
             runOnUiThread {
                 if (textToSearch.isNotEmpty()) {
-                    dirsToShow = dirsToShow
+                    // search covers every folder below the current one, each opening straight into its media
+                    val searchable = if (!config.groupDirectSubfolders) dirsToShow else sortedDirs
+                        .filter { it.path.startsWith(mCurrentPathPrefix, true) }
+                        .map { it.copy(subfoldersCount = 1, subfoldersMediaCount = it.mediaCnt) }
+                    dirsToShow = searchable
                         .filter { it.name.contains(textToSearch, true) }
                         .sortedBy { !it.name.startsWith(textToSearch, true) }
                         .toMutableList() as ArrayList
