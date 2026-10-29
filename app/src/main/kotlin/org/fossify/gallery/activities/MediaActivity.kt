@@ -726,7 +726,9 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun findDuplicates(dirs: List<String>) = ensureBackgroundThread {
         val buffer = ByteArray(1 shl 16)
-        val media = dirs.flatMap { mediaDB.getMediaUnderPath(it) }.distinctBy { it.path.lowercase() }.filter { it.size > 0 }
+        // max_size holds deliberate copies of favourite folder covers, so they never count as duplicates
+        val media = dirs.flatMap { mediaDB.getMediaUnderPath(it) }.distinctBy { it.path.lowercase() }
+            .filter { it.size > 0 && !it.path.contains("/max_size/", true) }
         val sameSizes = if (mNearDuplicates) emptyList() else media.groupBy { it.size }.values.filter { it.size > 1 }
         var hashed = 0
         val groups = (if (mNearDuplicates) nearDuplicateGroups(media) else sameSizes
