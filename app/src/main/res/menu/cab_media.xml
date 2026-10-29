@@ -16,11 +16,17 @@
         android:title="@string/delete"
         app:showAsAction="always" />
     <item
+        android:id="@+id/cab_search_with_lens"
+        android:icon="@drawable/ic_search_vector"
+        android:showAsAction="always"
+        android:title="@string/search_with_lens"
+        app:showAsAction="always" />
+    <item
         android:id="@+id/cab_share"
         android:icon="@drawable/ic_share_vector"
-        android:showAsAction="always"
+        android:showAsAction="never"
         android:title="@string/share"
-        app:showAsAction="always" />
+        app:showAsAction="never" />
     <item
         android:id="@+id/cab_rotate"
         android:icon="@drawable/ic_rotate_right_vector"
