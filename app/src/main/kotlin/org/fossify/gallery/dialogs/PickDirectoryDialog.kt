@@ -224,6 +224,12 @@ class PickDirectoryDialog(
             .toMutableList() as ArrayList<Directory>
         val sortedDirs = activity.getSortedDirectories(distinctDirs)
         val dirs = activity.getDirsToShow(sortedDirs, allDirectories, currentPathPrefix).clone() as ArrayList<Directory>
+        if (isPickingCopyMoveDestination && currentPathPrefix.isEmpty() && activity.config.groupDirectSubfolders) {
+            // pinned folders hidden inside groups stay one tap away as move targets
+            val pinned = activity.config.pinnedFolders
+            dirs.addAll(0, sortedDirs.filter { it.path in pinned && dirs.none { d -> d.path == it.path } }
+                .map { it.copy(subfoldersCount = 1, subfoldersMediaCount = it.mediaCnt) })
+        }
         if (dirs.hashCode() == shownDirectories.hashCode()) {
             return
         }
