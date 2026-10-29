@@ -182,7 +182,6 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     private var mCurrentPathPrefix = ""
 
     // used at "Group direct subfolders" for navigating Up with the back button
-    private var mOpenedSubfolders = arrayListOf("")
 
     private var mDateFormat = ""
     private var mTimeFormat = ""
@@ -404,8 +403,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 appLockManager.lock()
                 false
             } else {
-                mOpenedSubfolders.removeAt(mOpenedSubfolders.lastIndex)
-                mCurrentPathPrefix = mOpenedSubfolders.last()
+                // goes to the closest parent folder that has something to show, or the top level above the groups
+                val topLevel = getDirsToShow(mDirs, mDirs, "").map { it.path }
+                var parent = File(mCurrentPathPrefix).parent
+                while (parent != null && getDirsToShow(mDirs, mDirs, parent).isEmpty()) {
+                    parent = File(parent).parent
+                }
+                mCurrentPathPrefix = if (parent == null || topLevel.any { it.equals(mCurrentPathPrefix, true) }) "" else parent
                 setupAdapter(mDirs)
                 true
             }
@@ -1529,7 +1533,6 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                     }
                 } else {
                     mCurrentPathPrefix = path
-                    mOpenedSubfolders.add(path)
                     setupAdapter(mDirs, "")
                 }
             }.apply {
