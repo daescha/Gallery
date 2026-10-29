@@ -28,6 +28,7 @@ import com.bumptech.glide.request.target.SimpleTarget
 import com.bumptech.glide.request.transition.Transition
 import org.fossify.commons.dialogs.CreateNewFolderDialog
 import org.fossify.commons.dialogs.RadioGroupDialog
+import org.fossify.commons.extensions.renameFile
 import org.fossify.commons.extensions.appLockManager
 import org.fossify.commons.extensions.areSystemAnimationsEnabled
 import org.fossify.commons.extensions.beGone
@@ -92,6 +93,7 @@ import org.fossify.gallery.extensions.launchSettings
 import org.fossify.gallery.extensions.launchGesturePlayer
 import org.fossify.gallery.extensions.mediaDB
 import org.fossify.gallery.extensions.movePathsInRecycleBin
+import org.fossify.gallery.extensions.updateDBMediaPath
 import org.fossify.gallery.extensions.openPath
 import org.fossify.gallery.extensions.openRecycleBin
 import org.fossify.gallery.extensions.restoreRecycleBinPaths
@@ -148,6 +150,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private var mShowAll = false
     private val mDuplicateDirs by lazy { intent.getStringArrayListExtra(DUPLICATE_DIRS) }
     private var mDuplicateGroups = listOf<List<Medium>>()
+    private var mAutoCleanMoves = emptySet<String>() to emptyMap<String, String>()
     private val mNearDuplicates by lazy { intent.getBooleanExtra(NEAR_DUPLICATES, false) }
     private val mPixels = HashMap<String, Long>()
     private var mLoadedInitialPhotos = false
@@ -840,14 +843,24 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             medium.name.substringBeforeLast('.').replace(copySuffix, "").split(Regex("""[^\p{L}\p{N}]+"""))
                 .filter { word.matches(it) }.sumOf { it.length }
         }
+        val folderTier = { medium: Medium ->
+            val path = medium.path.lowercase()
+            if ("/asorted/" in path) 0 else if ("/asortable/" in path) 1 else 2
+        }
+        val moves = mutableMapOf<String, String>()
         val paths = mDuplicateGroups.flatMap { group ->
             val groupPaths = group.map { it.path.lowercase() }.toSet()
             val jpegCopies = group.filter { it.path.endsWith(".jpeg", true) && "${it.path.dropLast(5)}.jpg".lowercase() in groupPaths }
             // groups are sorted oldest first and maxWith keeps the first maximum, so ties keep the oldest copy
             val keeper = (group - jpegCopies.toSet()).maxWith(compareBy({ mPixels[it.path] ?: 0L }, nameScore, { !copySuffix.containsMatchIn(it.name.substringBeforeLast('.')) }))
-            val sameFolder = group.all { it.parentPath.equals(group.first().parentPath, true) }
-            jpegCopies + if (sameFolder) group - keeper else emptyList()
+            val bestTier = group.minOf(folderTier)
+            val home = group.filter { folderTier(it) == bestTier }
+            // the best copy stays, moved into the highest ranked folder; same-rank copies in different folders are left alone
+            val cleanable = home.all { it.parentPath.equals(home.first().parentPath, true) }
+            if (cleanable && folderTier(keeper) != bestTier) moves[keeper.path] = "${home.first().parentPath}/${keeper.name}"
+            jpegCopies + if (cleanable) group - keeper else emptyList()
         }.map { it.path }.toSet()
+        mAutoCleanMoves = paths to moves
         if (paths.isEmpty()) {
             toast(R.string.nothing_to_auto_clean)
             return
@@ -1313,6 +1326,15 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             }
 
             mMedia.removeAll { filtered.map { it.path }.contains((it as? Medium)?.path) }
+            val (cleanedPaths, moves) = mAutoCleanMoves
+            mAutoCleanMoves = emptySet<String>() to emptyMap()
+            if (filtered.map { it.path }.toSet() == cleanedPaths) {
+                moves.forEach { (from, to) ->
+                    renameFile(from, to, false) { success, _ ->
+                        if (success) ensureBackgroundThread { updateDBMediaPath(from, to); runOnUiThread { refreshItems() } }
+                    }
+                }
+            }
 
             ensureBackgroundThread {
                 val useRecycleBin = config.useRecycleBin
