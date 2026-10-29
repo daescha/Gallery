@@ -316,4 +316,5 @@
     <string name="sync">Sync</string>
     <string name="sync_command">Sync command</string>
     <string name="sync_command_hint">Termux script path, shown as Sync in the menu</string>
+    <string name="search_with_lens">Search with Google Lens</string>
 </resources>

@@ -2,6 +2,7 @@ package org.fossify.gallery.extensions
 
 import android.widget.TextView
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ContentProviderOperation
 import android.content.ContentValues
 import android.content.Intent
@@ -45,6 +46,7 @@ import org.fossify.gallery.dialogs.AllFilesPermissionDialog
 import org.fossify.gallery.dialogs.PickDirectoryDialog
 import org.fossify.gallery.dialogs.ResizeMultipleImagesDialog
 import org.fossify.gallery.dialogs.ResizeWithPathDialog
+import org.fossify.gallery.helpers.GOOGLE_APP_PACKAGE
 import org.fossify.gallery.helpers.DIRECTORY
 import org.fossify.gallery.helpers.RECYCLE_BIN
 import org.fossify.gallery.helpers.TEMP_FOLDER_NAME
@@ -72,6 +74,22 @@ fun Activity.shareMediaPaths(paths: ArrayList<String>) {
 
 fun Activity.setAs(path: String) {
     setAsIntent(path, BuildConfig.APPLICATION_ID)
+}
+
+// Lens only accepts jpeg and png shares but decodes webp too, so every image goes out as jpeg
+fun Activity.searchWithLens(path: String) {
+    val uri = getFinalUriFromPath(path, BuildConfig.APPLICATION_ID) ?: return
+    Intent(Intent.ACTION_SEND).apply {
+        setClassName(GOOGLE_APP_PACKAGE, "com.google.android.apps.search.lens.LensShareEntryPointActivity")
+        setDataAndType(uri, "image/jpeg")
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(this)
+        } catch (e: ActivityNotFoundException) {
+            toast(org.fossify.commons.R.string.no_app_found)
+        }
+    }
 }
 
 fun Activity.openPath(path: String, forceChooser: Boolean, extras: HashMap<String, Boolean> = HashMap()) {
