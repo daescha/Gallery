@@ -786,10 +786,12 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             IntArray(w * h) { sums[it] / maxOf(1, counts[it]) } to bounds.outWidth.toLong() * bounds.outHeight
         }.getOrNull()
 
-        val cacheFile = File(cacheDir, "near_duplicates.txt")
+        // files dir, as Android evicts the cache dir when storage runs low
+        listOf("near_duplicates.txt", "near_fine").forEach { File(cacheDir, it).takeIf { it.exists() }?.renameTo(File(filesDir, it)) }
+        val cacheFile = File(filesDir, "near_duplicates.txt")
         val cache = runCatching { cacheFile.readLines() }.getOrDefault(emptyList())
             .map { it.split('\t') }.filter { it.size == 5 }.associateBy { it[0] }.toMutableMap()
-        val images = media.filter { it.isImage() || it.isRaw() }
+        val images = media.filter { (it.isImage() || it.isRaw()) && File(it.path).exists() }
         val signed = images.mapIndexedNotNull { index, medium ->
             showProgressText(binding.duplicatesProgress, R.string.duplicates_reading, index + 1, images.size)
             val cached = cache[medium.path]?.takeIf { it[1] == medium.size.toString() && it[2] == medium.modified.toString() }
@@ -805,7 +807,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         runCatching { cacheFile.writeText(cache.values.joinToString("") { it.joinToString("\t", postfix = "\n") }) }
 
         val fine = HashMap<String, IntArray?>()
-        val fineDir = File(cacheDir, "near_fine").apply { mkdirs() }
+        val fineDir = File(filesDir, "near_fine").apply { mkdirs() }
         val fineGrid = { m: Medium ->
             fine.getOrPut(m.path) {
                 val file = File(fineDir, "%08x_${m.size}_${m.modified}".format(m.path.hashCode()))
