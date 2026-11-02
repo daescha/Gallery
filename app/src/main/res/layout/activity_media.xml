@@ -93,29 +93,9 @@
     </RelativeLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/media_folders_holder"
         android:layout_width="300dp"
         android:layout_height="match_parent"
-        android:layout_gravity="start"
-        android:orientation="vertical">
-
-        <org.fossify.commons.views.MyEditText
-            android:id="@+id/media_folders_search"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_margin="@dimen/medium_margin"
-            android:hint="@string/search"
-            android:imeOptions="actionSearch"
-            android:inputType="text"
-            android:singleLine="true" />
-
-        <org.fossify.commons.views.MyRecyclerView
-            android:id="@+id/media_folders"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-    </LinearLayout>
+        android:layout_gravity="start" />
 </androidx.drawerlayout.widget.DrawerLayout>

@@ -116,6 +116,7 @@ import org.fossify.gallery.extensions.storeDirectoryItems
 import org.fossify.gallery.extensions.tryDeleteFileDirItem
 import org.fossify.gallery.extensions.updateDBDirectory
 import org.fossify.gallery.extensions.updateWidgets
+import org.fossify.gallery.helpers.FolderTree
 import org.fossify.gallery.helpers.DIRECTORY
 import org.fossify.gallery.helpers.GET_ANY_INTENT
 import org.fossify.gallery.helpers.GET_IMAGE_INTENT
@@ -238,6 +239,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             padBottomImeAndSystem = listOf(binding.directoriesGrid)
         )
 
+        val folderTree = FolderTree(this, binding.mainFoldersHolder, "", false) {
+            binding.mainDrawer.closeDrawers()
+            itemClicked(it)
+        }
+        binding.mainDrawer.addDrawerListener(object : androidx.drawerlayout.widget.DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerStateChanged(newState: Int) = folderTree.load()
+        })
         binding.directoriesRefreshLayout.setOnRefreshListener { File(filesDir, "folder_stamps.txt").delete(); getDirectories() }
         storeStateVariables()
         checkWhatsNewDialog()
@@ -533,6 +541,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 R.id.filter -> showFilterMediaDialog()
                 R.id.open_camera -> launchCamera()
                 R.id.show_all -> showAllMedia()
+                R.id.folders_drawer -> binding.mainDrawer.openDrawer(androidx.core.view.GravityCompat.START)
                 R.id.change_view_type -> changeViewType()
                 R.id.temporarily_show_hidden -> tryToggleTemporarilyShowHidden()
                 R.id.stop_showing_hidden -> tryToggleTemporarilyShowHidden()

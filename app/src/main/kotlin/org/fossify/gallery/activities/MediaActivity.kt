@@ -40,10 +40,6 @@ import org.fossify.commons.extensions.getFilenameFromPath
 import org.fossify.commons.extensions.getIsPathDirectory
 import org.fossify.commons.extensions.getLatestMediaByDateId
 import org.fossify.commons.extensions.getLatestMediaId
-import org.fossify.commons.views.MyTextView
-import org.fossify.commons.extensions.getProperBackgroundColor
-import org.fossify.commons.extensions.internalStoragePath
-import org.fossify.commons.extensions.sdCardPath
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.getTimeFormat
@@ -88,9 +84,7 @@ import org.fossify.gallery.extensions.directoryDB
 import org.fossify.gallery.extensions.emptyAndDisableTheRecycleBin
 import org.fossify.gallery.extensions.emptyTheRecycleBin
 import org.fossify.gallery.extensions.favoritesDB
-import org.fossify.gallery.extensions.getCachedDirectories
 import org.fossify.gallery.extensions.getCachedMedia
-import org.fossify.gallery.extensions.getSortedDirectories
 import org.fossify.gallery.extensions.getHumanizedFilename
 import org.fossify.gallery.extensions.isDownloadsFolder
 import org.fossify.gallery.extensions.launchAbout
@@ -124,12 +118,12 @@ import org.fossify.gallery.helpers.THUMBNAIL_FADE_DURATION_MS
 import org.fossify.gallery.helpers.SHOW_FAVORITES
 import org.fossify.gallery.helpers.SHOW_RECYCLE_BIN
 import org.fossify.gallery.helpers.SHOW_TEMP_HIDDEN_DURATION
+import org.fossify.gallery.helpers.FolderTree
 import org.fossify.gallery.helpers.SKIP_AUTHENTICATION
 import org.fossify.gallery.helpers.SLIDESHOW_START_ON_ENTER
 import org.fossify.gallery.helpers.VIDEO_PLAYER_APP
 import org.fossify.gallery.helpers.VIDEO_PLAYER_SYSTEM
 import org.fossify.gallery.interfaces.MediaOperationsListener
-import org.fossify.gallery.models.Directory
 import org.fossify.gallery.models.Medium
 import org.fossify.gallery.helpers.AUTO_CLEAN
 import org.fossify.gallery.helpers.DUPLICATE_DIRS
@@ -137,8 +131,6 @@ import org.fossify.gallery.helpers.NEAR_DUPLICATES
 import org.fossify.gallery.models.ThumbnailItem
 import org.fossify.gallery.models.ThumbnailSection
 import java.io.File
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.doAfterTextChanged
 import kotlin.math.abs
 import java.math.BigInteger
 import java.security.DigestInputStream
@@ -151,12 +143,6 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private val LAST_MEDIA_CHECK_PERIOD = 3000L
 
     private var mPath = ""
-    private var mFoldersDrawerLoaded = false
-    private var mFoldersDrawerScrolled = false
-    private var mDrawerRows = ArrayList<Pair<Directory, Int>>()
-    private var mDrawerChildren = mapOf<String?, List<Directory>>()
-    private var mDrawerPinnedCount = 0
-    private var mDrawerQuery = ""
     private var mIsGetImageIntent = false
     private var mIsGetVideoIntent = false
     private var mIsGetAnyIntent = false
@@ -196,8 +182,6 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     companion object {
         var mMedia = ArrayList<ThumbnailItem>()
-        private var drawerDirs: List<Directory>? = null
-        private val drawerExpanded = HashSet<String>()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -240,131 +224,11 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         updateWidgets()
     }
 
-    // the list comes from the folder cache and stays in memory, so the main view's folder scan never runs
     private fun setupFoldersDrawer() {
-        binding.mediaFoldersHolder.setBackgroundColor(getProperBackgroundColor())
-        binding.mediaFoldersSearch.doAfterTextChanged {
-            mDrawerQuery = it?.toString()?.trim() ?: ""
-            drawerDirs?.let { dirs -> showFoldersDrawer(dirs) }
-        }
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.mediaFoldersHolder) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(bars.left, bars.top, 0, bars.bottom)
-            insets
-        }
-        var p = File(mPath).parent
-        while (p != null) {
-            drawerExpanded.add(p)
-            p = File(p).parent
-        }
-        drawerDirs?.let { showFoldersDrawer(it) }
+        val tree = FolderTree(this, binding.mediaFoldersHolder, mPath, false) { openFolderFromDrawer(it) }
         binding.mediaDrawer.addDrawerListener(object : androidx.drawerlayout.widget.DrawerLayout.SimpleDrawerListener() {
-            override fun onDrawerStateChanged(newState: Int) {
-                if (!mFoldersDrawerLoaded) loadFoldersDrawer()
-            }
+            override fun onDrawerStateChanged(newState: Int) = tree.load()
         })
-        if (drawerDirs == null) loadFoldersDrawer()
-    }
-
-    private fun loadFoldersDrawer() {
-        mFoldersDrawerLoaded = true
-        getCachedDirectories(getVideosOnly = mIsGetVideoIntent, getImagesOnly = mIsGetImageIntent) { cached ->
-            val sorted = getSortedDirectories(cached).filter { !it.isRecycleBin() && !it.areFavorites() }
-            val roots = setOf(internalStoragePath, sdCardPath).filter { it.isNotEmpty() }
-            val parents = sorted.flatMap { dir ->
-                val root = roots.firstOrNull { dir.path.startsWith("$it/") } ?: return@flatMap emptyList()
-                generateSequence(File(dir.path).parent) { File(it).parent }.takeWhile { it.length >= root.length }.toList()
-            }.toSortedSet(String.CASE_INSENSITIVE_ORDER) - sorted.mapTo(HashSet()) { it.path }
-            // parent folders without media of their own have mediaCnt 0 and only expand
-            val dirs = parents.map { Directory().apply { path = it; name = it.getFilenameFromPath() } } + sorted
-            drawerDirs = dirs
-            runOnUiThread { if (!isDestroyed) showFoldersDrawer(dirs) }
-        }
-    }
-
-    private fun showFoldersDrawer(dirs: List<Directory>) {
-        val paths = dirs.mapTo(HashSet()) { it.path }
-        val children = dirs.groupBy { dir ->
-            generateSequence(File(dir.path).parent) { File(it).parent }.firstOrNull { it in paths }
-        }
-        val pinned = config.pinnedFolders
-        val rows = ArrayList<Pair<Directory, Int>>()
-        fun addTree(parent: String?, depth: Int) {
-            children[parent]?.forEach {
-                rows.add(it to depth)
-                if (it.path in drawerExpanded) addTree(it.path, depth + 1)
-            }
-        }
-        if (mDrawerQuery.isEmpty()) {
-            dirs.filter { it.path in pinned }.forEach { rows.add(it to -1) }
-            mDrawerPinnedCount = rows.size
-            addTree(null, 0)
-        } else {
-            mDrawerPinnedCount = 0
-            dirs.filter { it.mediaCnt > 0 && it.name.contains(mDrawerQuery, true) }.forEach { rows.add(it to 0) }
-        }
-        mDrawerRows = rows
-        mDrawerChildren = children
-        binding.mediaFolders.adapter?.let {
-            it.notifyDataSetChanged()
-            return
-        }
-
-        val pad = resources.getDimensionPixelSize(org.fossify.commons.R.dimen.activity_margin)
-        val arrowWidth = pad * 3
-        val textColor = getProperTextColor()
-        binding.mediaFolders.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            override fun getItemCount() = mDrawerRows.size
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-                val row = android.widget.LinearLayout(parent.context).apply {
-                    layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                    addView(MyTextView(parent.context).apply {
-                        gravity = android.view.Gravity.CENTER
-                        setTextColor(textColor)
-                        setBackgroundResource(org.fossify.commons.R.drawable.ripple_background)
-                    }, android.widget.LinearLayout.LayoutParams(arrowWidth, ViewGroup.LayoutParams.MATCH_PARENT))
-                    addView(MyTextView(parent.context).apply {
-                        setPadding(0, pad, pad, pad)
-                        setTextColor(textColor)
-                        isSingleLine = true
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                        setBackgroundResource(org.fossify.commons.R.drawable.ripple_background)
-                    }, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                }
-                return object : RecyclerView.ViewHolder(row) {}
-            }
-
-            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-                val (dir, depth) = mDrawerRows[position]
-                val row = holder.itemView as android.widget.LinearLayout
-                row.setPadding(depth.coerceAtLeast(0) * pad, if (position == mDrawerPinnedCount && mDrawerPinnedCount > 0) pad else 0, 0, 0)
-                (row.getChildAt(0) as MyTextView).apply {
-                    val expandable = depth >= 0 && mDrawerQuery.isEmpty() && mDrawerChildren.containsKey(dir.path)
-                    text = when {
-                        depth < 0 -> "\uD83D\uDCCC"
-                        !expandable -> ""
-                        dir.path in drawerExpanded -> "\u25BE"
-                        else -> "\u25B8"
-                    }
-                    isClickable = expandable
-                    setOnClickListener {
-                        if (!drawerExpanded.remove(dir.path)) drawerExpanded.add(dir.path)
-                        showFoldersDrawer(drawerDirs ?: return@setOnClickListener)
-                    }
-                }
-                (row.getChildAt(1) as MyTextView).apply {
-                    text = if (dir.mediaCnt > 0) "${dir.name} (${dir.mediaCnt})" else dir.name
-                    setTypeface(null, if (dir.path.equals(mPath, true)) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                    setOnClickListener { if (dir.mediaCnt > 0) openFolderFromDrawer(dir.path) else row.getChildAt(0).performClick() }
-                }
-            }
-        }
-        val current = rows.indexOfFirst { it.second >= 0 && it.first.path.equals(mPath, true) }
-        if (!mFoldersDrawerScrolled && current != -1) {
-            mFoldersDrawerScrolled = true
-            (binding.mediaFolders.layoutManager as androidx.recyclerview.widget.LinearLayoutManager).scrollToPositionWithOffset(current, pad * 8)
-        }
     }
 
     private fun openFolderFromDrawer(path: String) {

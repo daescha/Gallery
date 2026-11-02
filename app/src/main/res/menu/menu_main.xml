@@ -9,6 +9,11 @@
         android:title="@string/open_camera"
         app:showAsAction="always" />
     <item
+        android:id="@+id/folders_drawer"
+        android:icon="@drawable/ic_folder_vector"
+        android:title="@string/folders"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/show_all"
         android:icon="@drawable/ic_files_vector"
         android:title="@string/show_all"
