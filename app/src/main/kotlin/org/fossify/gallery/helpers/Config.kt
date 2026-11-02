@@ -88,6 +88,16 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getStringSet(PINNED_FOLDERS, HashSet<String>())!!
         set(pinnedFolders) = prefs.edit().putStringSet(PINNED_FOLDERS, pinnedFolders).apply()
 
+    var collectSources: Set<String>
+        get() = prefs.getStringSet(COLLECT_SOURCES, null) ?: Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES).let { pictures ->
+            setOf(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath, pictures.absolutePath, "${pictures.absolutePath}/Reddit")
+        }
+        set(collectSources) = prefs.edit().putStringSet(COLLECT_SOURCES, collectSources).apply()
+
+    var collectDestinations: Set<String>
+        get() = prefs.getStringSet(COLLECT_DESTINATIONS, HashSet<String>())!!
+        set(collectDestinations) = prefs.edit().putStringSet(COLLECT_DESTINATIONS, collectDestinations).apply()
+
     var showAll: Boolean
         get() = prefs.getBoolean(SHOW_ALL, false)
         set(showAll) = prefs.edit().putBoolean(SHOW_ALL, showAll).apply()

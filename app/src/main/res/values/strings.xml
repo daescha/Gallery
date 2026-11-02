@@ -320,4 +320,9 @@
     <string name="search_with_lens">Search with Google Lens</string>
     <string name="folders">Folders</string>
     <string name="media_folders">Media folders</string>
+    <string name="collect">Collect</string>
+    <string name="collect_sources">Edit collect sources</string>
+    <string name="collect_destinations">Edit collect destinations</string>
+    <string name="collect_add">Add folder</string>
+    <string name="collect_done">Collected %1$d files, %2$d failed</string>
 </resources>
