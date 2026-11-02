@@ -1354,11 +1354,11 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         mPrevHashcode = media.hashCode()
         mMediaFiles = media
 
-        if (refetchViewPagerPosition || mPos == -1) {
-            mPos = getPositionInList(media)
-            if (mPos == -1) {
-                min(mPos, media.lastIndex)
-            }
+        val current = media.indexOfFirst { it.path.equals(mPath, true) }
+        mPos = when {
+            current != -1 && getPortraitPath().isEmpty() -> current
+            refetchViewPagerPosition || mPos == -1 -> getPositionInList(media)
+            else -> min(mPos, media.lastIndex)
         }
 
         updateActionbarTitle()
@@ -1533,6 +1533,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     override fun onPageSelected(position: Int) {
         if (mPos != position) {
             mPos = position
+            mPath = getCurrentPath().ifEmpty { mPath }
             updateActionbarTitle()
             refreshMenuItems()
             scheduleSwipe()
