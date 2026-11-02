@@ -40,5 +40,17 @@
             app:menu="@menu/menu_viewpager"
             app:navigationIcon="@drawable/ic_arrow_left_vector" />
 
+        <HorizontalScrollView
+            android:id="@+id/sort_bar_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/sort_bar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </HorizontalScrollView>
+
     </com.google.android.material.appbar.AppBarLayout>
 </RelativeLayout>

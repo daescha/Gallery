@@ -90,6 +90,7 @@ import org.fossify.commons.helpers.REQUEST_EDIT_IMAGE
 import org.fossify.commons.helpers.REQUEST_SET_AS
 import org.fossify.commons.helpers.SORT_BY_RANDOM
 import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.commons.views.MyTextView
 import org.fossify.commons.helpers.isRPlus
 import org.fossify.commons.models.FileDirItem
 import org.fossify.gallery.BuildConfig
@@ -101,6 +102,7 @@ import org.fossify.gallery.dialogs.DeleteWithRememberDialog
 import org.fossify.gallery.dialogs.SaveAsDialog
 import org.fossify.gallery.dialogs.SlideshowDialog
 import org.fossify.gallery.extensions.config
+import org.fossify.gallery.extensions.editFolderList
 import org.fossify.gallery.extensions.favoritesDB
 import org.fossify.gallery.extensions.fixDateTaken
 import org.fossify.gallery.extensions.getFavoritePaths
@@ -368,6 +370,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 R.id.menu_delete -> checkDeleteConfirmation()
                 R.id.menu_rename -> checkMediaManagementAndRename()
                 R.id.menu_print -> printFile()
+                R.id.menu_sort_mode -> showSortBar(binding.sortBarScroll.visibility != View.VISIBLE)
                 R.id.menu_edit -> openEditor(getCurrentPath())
                 R.id.menu_properties -> showProperties()
                 R.id.menu_show_on_map -> showFileOnMap(getCurrentPath())
@@ -773,6 +776,49 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             updatePagerItems(mSlideshowMedia)
             mAreSlideShowMediaVisible = true
             true
+        }
+    }
+
+    private var sortUndo: Pair<String, String>? = null
+
+    private fun showSortBar(show: Boolean) {
+        binding.sortBarScroll.beVisibleIf(show)
+        binding.sortBar.removeAllViews()
+        val targets = config.sortTargets.sortedBy { it.getFilenameFromPath().lowercase() }
+        val pad = resources.getDimensionPixelSize(org.fossify.commons.R.dimen.activity_margin)
+        val labels = listOf(getString(org.fossify.commons.R.string.undo)) + targets.map { it.getFilenameFromPath() } + "✎"
+        labels.forEachIndexed { i, label ->
+            binding.sortBar.addView(MyTextView(this).apply {
+                text = label
+                setTextColor(Color.WHITE)
+                setPadding(pad, pad, pad, pad)
+                setBackgroundResource(org.fossify.commons.R.drawable.ripple_background)
+                setOnClickListener {
+                    when (i) {
+                        0 -> sortUndo?.let { (path, dir) -> sortMove(path, dir, true) }
+                        labels.lastIndex -> editFolderList(R.string.sort_targets, { config.sortTargets }) { config.sortTargets = it; showSortBar(true) }
+                        else -> if (!getCurrentPath().startsWith(recycleBinPath)) sortMove(getCurrentPath(), targets[i - 1], false)
+                    }
+                }
+            })
+        }
+    }
+
+    // moves a file into a folder, numbering the name on a clash, and keeps the reverse move for undo
+    private fun sortMove(path: String, dir: String, undo: Boolean) {
+        ensureBackgroundThread {
+            val file = File(path)
+            var target = File(dir, file.name)
+            var n = 1
+            while (target.exists()) target = File(dir, "${file.nameWithoutExtension}_${n++}.${file.extension}")
+            if (file.renameTo(target)) {
+                updateDBMediaPath(path, target.path)
+                rescanPaths(arrayListOf(path, target.path)) {}
+                sortUndo = if (undo) null else target.path to file.parent!!
+                runOnUiThread { refreshViewPager() }
+            } else {
+                toast(org.fossify.commons.R.string.unknown_error_occurred)
+            }
         }
     }
 

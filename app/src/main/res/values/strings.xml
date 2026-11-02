@@ -324,5 +324,7 @@
     <string name="collect_sources">Edit collect sources</string>
     <string name="collect_destinations">Edit collect destinations</string>
     <string name="collect_add">Add folder</string>
+    <string name="sort_mode">Sort mode</string>
+    <string name="sort_targets">Edit sort targets</string>
     <string name="collect_done">Collected %1$d files, %2$d duplicates to the recycle bin, %3$d failed</string>
 </resources>

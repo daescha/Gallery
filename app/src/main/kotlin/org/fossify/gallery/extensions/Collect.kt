@@ -17,27 +17,26 @@ fun BaseSimpleActivity.showCollectDialog() {
         .setTitle(R.string.collect)
         .setItems(items.toTypedArray()) { _, which ->
             when (which) {
-                destinations.size -> editCollectFolders(true)
-                destinations.size + 1 -> editCollectFolders(false)
+                destinations.size -> editFolderList(R.string.collect_sources, { config.collectSources }) { config.collectSources = it }
+                destinations.size + 1 -> editFolderList(R.string.collect_destinations, { config.collectDestinations }) { config.collectDestinations = it }
                 else -> collectInto(destinations[which])
             }
         }
         .show()
 }
 
-private fun BaseSimpleActivity.editCollectFolders(sources: Boolean) {
-    val folders = (if (sources) config.collectSources else config.collectDestinations).sorted()
-    val save = { new: Set<String> -> if (sources) config.collectSources = new else config.collectDestinations = new }
+fun BaseSimpleActivity.editFolderList(title: Int, get: () -> Set<String>, save: (Set<String>) -> Unit) {
+    val folders = get().sorted()
     getAlertDialogBuilder()
-        .setTitle(if (sources) R.string.collect_sources else R.string.collect_destinations)
+        .setTitle(title)
         .setItems(folders.toTypedArray()) { _, which ->
             save(folders.toSet() - folders[which])
-            editCollectFolders(sources)
+            editFolderList(title, get, save)
         }
         .setPositiveButton(R.string.collect_add) { _, _ ->
             PickDirectoryDialog(this, "", false, false, true, false) {
                 save(folders.toSet() + it)
-                editCollectFolders(sources)
+                editFolderList(title, get, save)
             }
         }
         .setNegativeButton(org.fossify.commons.R.string.cancel, null)

@@ -98,6 +98,10 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getStringSet(COLLECT_DESTINATIONS, HashSet<String>())!!
         set(collectDestinations) = prefs.edit().putStringSet(COLLECT_DESTINATIONS, collectDestinations).apply()
 
+    var sortTargets: Set<String>
+        get() = prefs.getStringSet(SORT_TARGETS, HashSet<String>())!!
+        set(sortTargets) = prefs.edit().putStringSet(SORT_TARGETS, sortTargets).apply()
+
     var showAll: Boolean
         get() = prefs.getBoolean(SHOW_ALL, false)
         set(showAll) = prefs.edit().putBoolean(SHOW_ALL, showAll).apply()
