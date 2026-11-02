@@ -138,6 +138,7 @@ import org.fossify.gallery.models.ThumbnailItem
 import org.fossify.gallery.models.ThumbnailSection
 import java.io.File
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
 import kotlin.math.abs
 import java.math.BigInteger
 import java.security.DigestInputStream
@@ -155,6 +156,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private var mDrawerRows = ArrayList<Pair<Directory, Int>>()
     private var mDrawerChildren = mapOf<String?, List<Directory>>()
     private var mDrawerPinnedCount = 0
+    private var mDrawerQuery = ""
     private var mIsGetImageIntent = false
     private var mIsGetVideoIntent = false
     private var mIsGetAnyIntent = false
@@ -240,8 +242,12 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     // the list comes from the folder cache and stays in memory, so the main view's folder scan never runs
     private fun setupFoldersDrawer() {
-        binding.mediaFolders.setBackgroundColor(getProperBackgroundColor())
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.mediaFolders) { view, insets ->
+        binding.mediaFoldersHolder.setBackgroundColor(getProperBackgroundColor())
+        binding.mediaFoldersSearch.doAfterTextChanged {
+            mDrawerQuery = it?.toString()?.trim() ?: ""
+            drawerDirs?.let { dirs -> showFoldersDrawer(dirs) }
+        }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.mediaFoldersHolder) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(bars.left, bars.top, 0, bars.bottom)
             insets
@@ -289,9 +295,14 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 if (it.path in drawerExpanded) addTree(it.path, depth + 1)
             }
         }
-        dirs.filter { it.path in pinned }.forEach { rows.add(it to -1) }
-        mDrawerPinnedCount = rows.size
-        addTree(null, 0)
+        if (mDrawerQuery.isEmpty()) {
+            dirs.filter { it.path in pinned }.forEach { rows.add(it to -1) }
+            mDrawerPinnedCount = rows.size
+            addTree(null, 0)
+        } else {
+            mDrawerPinnedCount = 0
+            dirs.filter { it.mediaCnt > 0 && it.name.contains(mDrawerQuery, true) }.forEach { rows.add(it to 0) }
+        }
         mDrawerRows = rows
         mDrawerChildren = children
         binding.mediaFolders.adapter?.let {
@@ -329,7 +340,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 val row = holder.itemView as android.widget.LinearLayout
                 row.setPadding(depth.coerceAtLeast(0) * pad, if (position == mDrawerPinnedCount && mDrawerPinnedCount > 0) pad else 0, 0, 0)
                 (row.getChildAt(0) as MyTextView).apply {
-                    val expandable = depth >= 0 && mDrawerChildren.containsKey(dir.path)
+                    val expandable = depth >= 0 && mDrawerQuery.isEmpty() && mDrawerChildren.containsKey(dir.path)
                     text = when {
                         depth < 0 -> "\uD83D\uDCCC"
                         !expandable -> ""
