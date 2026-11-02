@@ -238,7 +238,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             padBottomImeAndSystem = listOf(binding.directoriesGrid)
         )
 
-        binding.directoriesRefreshLayout.setOnRefreshListener { getDirectories() }
+        binding.directoriesRefreshLayout.setOnRefreshListener { File(filesDir, "folder_stamps.txt").delete(); getDirectories() }
         storeStateVariables()
         checkWhatsNewDialog()
         setupLatestMediaId()
@@ -1216,6 +1216,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         mLastMediaFetcher!!.prefetchFolderListings(dirs.map { it.path }.filter { it != FAVORITES && it != RECYCLE_BIN }, folderNoMediaStatuses)
         var lastAdapterUpdate = 0L
         var adapterUpdatePending = false
+        val stampsFile = File(filesDir, "folder_stamps.txt")
+        val oldStamps = runCatching { stampsFile.readLines().associate { it.substringBefore('\t') to it.substringAfter('\t') } }.getOrDefault(emptyMap())
+        val newStamps = HashMap<String, String>()
+        val settingsStamp = listOf(getImagesOnly, getVideosOnly, config.filterMedia, config.shouldShowHidden, config.directorySorting, albumCovers.hashCode()).joinToString(",")
         try {
             for ((index, directory) in dirs.withIndex()) {
                 if (mShouldStopFetching || isDestroyed || isFinishing) {
@@ -1237,6 +1241,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                             || grouping and GROUP_BY_LAST_MODIFIED_DAILY != 0
                             || grouping and GROUP_BY_LAST_MODIFIED_MONTHLY != 0
 
+                // a folder's mtime changes when files are added, removed or renamed, so a matching stamp means nothing to rescan
+                val stamp = "$settingsStamp,$sorting,$grouping,${File(directory.path).lastModified()}"
+                if (!directory.isRecycleBin() && !directory.areFavorites() && oldStamps[directory.path] == stamp) {
+                    newStamps[directory.path] = stamp
+                    continue
+                }
                 val curMedia = mLastMediaFetcher!!.getFilesFrom(
                     curPath = directory.path,
                     isPickImage = getImagesOnly,
@@ -1268,6 +1278,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                     )
                 }
 
+                if (curMedia.isNotEmpty()) newStamps[directory.path] = stamp
                 // we are looping through the already displayed folders looking for changes, do not do anything if nothing changed
                 if (directory.copy(subfoldersCount = 0, subfoldersMediaCount = 0) == newDir) {
                     continue
@@ -1320,6 +1331,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 }
             }
 
+            runCatching { stampsFile.writeText(newStamps.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
             if (dirPathsToRemove.isNotEmpty()) {
                 val dirsToRemove = dirs.filter { dirPathsToRemove.contains(it.path) }
                 dirsToRemove.forEach {
