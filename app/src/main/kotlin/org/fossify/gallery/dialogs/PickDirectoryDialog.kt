@@ -34,6 +34,7 @@ import org.fossify.gallery.extensions.getCachedDirectories
 import org.fossify.gallery.extensions.getDirsToShow
 import org.fossify.gallery.extensions.getDistinctPath
 import org.fossify.gallery.extensions.getSortedDirectories
+import org.fossify.gallery.helpers.FolderTree
 import org.fossify.gallery.models.Directory
 
 class PickDirectoryDialog(
@@ -79,7 +80,7 @@ class PickDirectoryDialog(
         builder.apply {
             activity.setupDialogStuff(binding.root, this, org.fossify.commons.R.string.select_destination) { alertDialog ->
                 dialog = alertDialog
-                binding.directoriesShowHidden.beVisibleIf(!context.config.shouldShowHidden)
+                binding.directoriesShowHidden.beVisibleIf(!context.config.shouldShowHidden && !isPickingCopyMoveDestination)
                 binding.directoriesShowHidden.setOnClickListener {
                     activity.handleHiddenFolderPasswordProtection {
                         binding.directoriesShowHidden.beGone()
@@ -108,7 +109,15 @@ class PickDirectoryDialog(
             }
         }
 
-        fetchDirectories(false)
+        if (isPickingCopyMoveDestination) {
+            binding.directoriesGridHolder.beGone()
+            FolderTree(activity, binding.directoriesHolder, sourcePath, true) { pick(it) }.apply {
+                binding.root.layoutParams.height = activity.resources.displayMetrics.heightPixels * 2 / 3
+                load()
+            }
+        } else {
+            fetchDirectories(false)
+        }
     }
 
     private fun configureSearchView() = with(searchView) {
@@ -215,6 +224,21 @@ class PickDirectoryDialog(
         }
     }
 
+    private fun pick(path: String) {
+        if (isPickingCopyMoveDestination && path.trimEnd('/') == sourcePath) {
+            activity.toast(org.fossify.commons.R.string.source_and_destination_same)
+        } else if (isPickingCopyMoveDestination && activity.isRestrictedWithSAFSdk30(path) && !activity.isInDownloadDir(path)) {
+            activity.toast(org.fossify.commons.R.string.system_folder_copy_restriction, Toast.LENGTH_LONG)
+        } else {
+            activity.handleLockedFolderOpening(path) { success ->
+                if (success) {
+                    callback(path)
+                }
+            }
+            dialog?.dismiss()
+        }
+    }
+
     private fun gotDirectories(newDirs: ArrayList<Directory>) {
         if (allDirectories.isEmpty()) {
             allDirectories = newDirs.clone() as ArrayList<Directory>
@@ -224,12 +248,6 @@ class PickDirectoryDialog(
             .toMutableList() as ArrayList<Directory>
         val sortedDirs = activity.getSortedDirectories(distinctDirs)
         val dirs = activity.getDirsToShow(sortedDirs, allDirectories, currentPathPrefix).clone() as ArrayList<Directory>
-        if (isPickingCopyMoveDestination && currentPathPrefix.isEmpty() && activity.config.groupDirectSubfolders) {
-            // pinned folders hidden inside groups stay one tap away as move targets
-            val pinned = activity.config.pinnedFolders
-            dirs.addAll(0, sortedDirs.filter { it.path in pinned && dirs.none { d -> d.path == it.path } }
-                .map { it.copy(subfoldersCount = 1, subfoldersMediaCount = it.mediaCnt) })
-        }
         if (dirs.hashCode() == shownDirectories.hashCode()) {
             return
         }
@@ -239,20 +257,7 @@ class PickDirectoryDialog(
             val clickedDir = it as Directory
             val path = clickedDir.path
             if (clickedDir.subfoldersCount == 1 || !activity.config.groupDirectSubfolders) {
-                if (isPickingCopyMoveDestination && path.trimEnd('/') == sourcePath) {
-                    activity.toast(org.fossify.commons.R.string.source_and_destination_same)
-                    return@DirectoryAdapter
-                } else if (isPickingCopyMoveDestination && activity.isRestrictedWithSAFSdk30(path) && !activity.isInDownloadDir(path)) {
-                    activity.toast(org.fossify.commons.R.string.system_folder_copy_restriction, Toast.LENGTH_LONG)
-                    return@DirectoryAdapter
-                } else {
-                    activity.handleLockedFolderOpening(path) { success ->
-                        if (success) {
-                            callback(path)
-                        }
-                    }
-                    dialog?.dismiss()
-                }
+                pick(path)
             } else {
                 currentPathPrefix = path
                 openedSubfolders.add(path)
