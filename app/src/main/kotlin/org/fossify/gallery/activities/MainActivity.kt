@@ -1214,6 +1214,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             dateTakens = dateTakens
         )
         mLastMediaFetcher!!.prefetchFolderListings(dirs.map { it.path }.filter { it != FAVORITES && it != RECYCLE_BIN }, folderNoMediaStatuses)
+        var lastAdapterUpdate = 0L
+        var adapterUpdatePending = false
         try {
             for ((index, directory) in dirs.withIndex()) {
                 if (mShouldStopFetching || isDestroyed || isFinishing) {
@@ -1282,7 +1284,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                     sortValue = getDirectorySortingValue(curMedia, path, name, size, mediaCnt)
                 }
 
-                setupAdapter(dirs)
+                // each update re-sorts and redraws every folder, so changes are batched
+                adapterUpdatePending = true
+                if (System.currentTimeMillis() - lastAdapterUpdate >= 500) {
+                    setupAdapter(dirs)
+                    lastAdapterUpdate = System.currentTimeMillis()
+                    adapterUpdatePending = false
+                }
 
                 // update directories and media files in the local db, delete invalid items. Intentionally creating a new thread
                 updateDBDirectory(directory)
@@ -1318,6 +1326,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                     directoryDB.deleteDirPath(it.path)
                 }
                 dirs.removeAll(dirsToRemove)
+                adapterUpdatePending = true
+            }
+            if (adapterUpdatePending) {
                 setupAdapter(dirs)
             }
         } catch (ignored: Exception) {
