@@ -40,6 +40,8 @@ import org.fossify.commons.extensions.getFilenameFromPath
 import org.fossify.commons.extensions.getIsPathDirectory
 import org.fossify.commons.extensions.getLatestMediaByDateId
 import org.fossify.commons.extensions.getLatestMediaId
+import org.fossify.commons.views.MyTextView
+import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.getTimeFormat
@@ -84,7 +86,9 @@ import org.fossify.gallery.extensions.directoryDB
 import org.fossify.gallery.extensions.emptyAndDisableTheRecycleBin
 import org.fossify.gallery.extensions.emptyTheRecycleBin
 import org.fossify.gallery.extensions.favoritesDB
+import org.fossify.gallery.extensions.getCachedDirectories
 import org.fossify.gallery.extensions.getCachedMedia
+import org.fossify.gallery.extensions.getSortedDirectories
 import org.fossify.gallery.extensions.getHumanizedFilename
 import org.fossify.gallery.extensions.isDownloadsFolder
 import org.fossify.gallery.extensions.launchAbout
@@ -142,6 +146,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private val LAST_MEDIA_CHECK_PERIOD = 3000L
 
     private var mPath = ""
+    private var mFoldersDrawerLoaded = false
     private var mIsGetImageIntent = false
     private var mIsGetVideoIntent = false
     private var mIsGetAnyIntent = false
@@ -219,7 +224,56 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             showFilterMediaDialog()
         }
 
+        setupFoldersDrawer()
         updateWidgets()
+    }
+
+    // the list comes from the folder cache on first open, so the main view's folder scan never runs
+    private fun setupFoldersDrawer() {
+        binding.mediaFolders.setBackgroundColor(getProperBackgroundColor())
+        binding.mediaDrawer.addDrawerListener(object : androidx.drawerlayout.widget.DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerStateChanged(newState: Int) {
+                if (!mFoldersDrawerLoaded) loadFoldersDrawer()
+            }
+        })
+    }
+
+    private fun loadFoldersDrawer() {
+        mFoldersDrawerLoaded = true
+        getCachedDirectories(getVideosOnly = mIsGetVideoIntent, getImagesOnly = mIsGetImageIntent) { cached ->
+            val dirs = getSortedDirectories(cached)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val pad = resources.getDimensionPixelSize(org.fossify.commons.R.dimen.activity_margin)
+                binding.mediaFolders.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                    override fun getItemCount() = dirs.size
+                    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = object : RecyclerView.ViewHolder(MyTextView(parent.context).apply {
+                        layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        setPadding(pad, pad, pad, pad)
+                        setTextColor(getProperTextColor())
+                        setBackgroundResource(org.fossify.commons.R.drawable.ripple_background)
+                    }) {}
+
+                    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                        val dir = dirs[position]
+                        (holder.itemView as MyTextView).apply {
+                            text = "${dir.name} (${dir.mediaCnt})"
+                            setTypeface(null, if (dir.path.equals(mPath, true)) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                            setOnClickListener { openFolderFromDrawer(dir.path) }
+                        }
+                    }
+                }
+                (binding.mediaFolders.layoutManager as androidx.recyclerview.widget.LinearLayoutManager)
+                    .scrollToPositionWithOffset(dirs.indexOfFirst { it.path.equals(mPath, true) }.coerceAtLeast(0), pad * 8)
+            }
+        }
+    }
+
+    private fun openFolderFromDrawer(path: String) {
+        binding.mediaDrawer.closeDrawers()
+        if (path.equals(mPath, true)) return
+        startActivity(Intent(intent).putExtra(DIRECTORY, path).putExtra(SKIP_AUTHENTICATION, shouldSkipAuthentication()).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        finish()
     }
 
     override fun onStart() {
@@ -412,6 +466,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 R.id.restore_all_files -> restoreAllFiles()
                 R.id.auto_clean -> autoClean()
                 R.id.toggle_filename -> toggleFilenameVisibility()
+                R.id.folders_drawer -> binding.mediaDrawer.openDrawer(androidx.core.view.GravityCompat.START)
                 R.id.open_camera -> launchCamera()
                 R.id.folder_view -> switchToFolderView()
                 R.id.change_view_type -> changeViewType()

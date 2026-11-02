@@ -9,6 +9,11 @@
         android:title="@string/toggle_filename"
         app:showAsAction="always" />
     <item
+        android:id="@+id/folders_drawer"
+        android:icon="@drawable/ic_folder_vector"
+        android:title="@string/folders"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/folder_view"
         android:icon="@drawable/ic_folders_vector"
         android:title="@string/folder_view"
