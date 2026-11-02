@@ -7,6 +7,7 @@ import android.content.ContentProviderOperation
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.graphics.Bitmap.CompressFormat
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -89,6 +90,20 @@ fun Activity.searchWithLens(path: String) {
         } catch (e: ActivityNotFoundException) {
             toast(org.fossify.commons.R.string.no_app_found)
         }
+    }
+}
+
+fun Activity.searchFrameWithLens(path: String, positionMs: Long) {
+    ensureBackgroundThread {
+        val frame = File(cacheDir, "lens_frame.jpg")
+        val saved = runCatching {
+            MediaMetadataRetriever().use { retriever ->
+                retriever.setDataSource(path)
+                val bitmap = retriever.getFrameAtTime(positionMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST)!!
+                frame.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            }
+        }.isSuccess
+        runOnUiThread { if (saved) searchWithLens(frame.absolutePath) else toast(org.fossify.commons.R.string.unknown_error_occurred) }
     }
 }
 

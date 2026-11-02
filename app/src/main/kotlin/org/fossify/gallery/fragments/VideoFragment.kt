@@ -113,6 +113,8 @@ class VideoFragment : ViewPagerFragment(), TextureView.SurfaceTextureListener,
     private var mPlayOnPrepared = false
     private var mIsPlayerPrepared = false
     private var mCurrTime = 0L
+
+    fun currentPositionMs() = mExoPlayer?.currentPosition ?: mCurrTime
     private var mDuration = 0L
     private var mPositionWhenInit = 0L
     private var mPositionAtPause = 0L
