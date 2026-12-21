@@ -1,0 +1,36 @@
+name: Personal APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: personal-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      # the local debug key lets each build install over the previous one
+      - run: mkdir -p ~/.android && echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+      - run: ./gradlew :app:assembleFossDebug --info > build.log 2>&1 || (tail -200 build.log; exit 1)
+      - run: |
+          cp app/build/outputs/apk/foss/debug/*.apk gallery.apk
+          gh release view personal-latest > /dev/null 2>&1 || gh release create personal-latest --prerelease --title "Personal build" --notes "Latest personal debug build of main"
+          gh release upload personal-latest gallery.apk --clobber
+          git tag -f personal-latest && git push -f origin personal-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
