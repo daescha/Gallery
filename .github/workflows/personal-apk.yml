@@ -27,6 +27,12 @@ jobs:
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
       - run: ./gradlew :app:assembleFossDebug --info > build.log 2>&1 || (tail -200 build.log; exit 1)
+        env:
+          ANDROID_USER_HOME: /home/runner/.android
+      - run: |
+          grep -iE "debug.keystore|android_user_home" build.log | head -5
+          $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner verify --print-certs app/build/outputs/apk/foss/debug/*.apk | tee certs.txt
+          grep -q aff77a2c96594358af9e6d48c2b984b515e66231ca34a939319c39d574429772 certs.txt
       - run: |
           cp app/build/outputs/apk/foss/debug/*.apk gallery.apk
           gh release view personal-latest > /dev/null 2>&1 || gh release create personal-latest --prerelease --title "Personal build" --notes "Latest personal debug build of main"
