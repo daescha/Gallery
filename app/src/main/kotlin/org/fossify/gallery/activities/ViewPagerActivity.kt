@@ -19,6 +19,11 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Icon
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
 import android.os.Bundle
 import android.os.Handler
 import android.provider.MediaStore
@@ -185,6 +190,7 @@ import org.fossify.gallery.helpers.getPermissionToRequest
 import org.fossify.gallery.models.Medium
 import org.fossify.gallery.models.ThumbnailItem
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.min
 
 @Suppress("UNCHECKED_CAST")
@@ -308,6 +314,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 findItem(R.id.menu_move_to).isVisible = visibleBottomActions and BOTTOM_ACTION_MOVE == 0
                 findItem(R.id.menu_save_as).isVisible = rotationDegrees != 0
                 findItem(R.id.menu_print).isVisible = currentMedium.isImage() || currentMedium.isRaw()
+                findItem(R.id.menu_remove_sound).isVisible = currentMedium.isVideo()
                 findItem(R.id.menu_resize).isVisible = visibleBottomActions and BOTTOM_ACTION_RESIZE == 0 && currentMedium.isImage()
                 findItem(R.id.menu_hide).isVisible =
                     (!isRPlus() || isExternalStorageManager()) && !currentMedium.isHidden() && visibleBottomActions and BOTTOM_ACTION_TOGGLE_VISIBILITY == 0 && !currentMedium.getIsInRecycleBin()
@@ -387,6 +394,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 R.id.menu_save_as -> saveImageAs()
                 R.id.menu_create_shortcut -> createShortcut()
                 R.id.menu_resize -> resizeImage()
+                R.id.menu_remove_sound -> removeVideoSound()
                 R.id.menu_settings -> launchSettings()
                 R.id.menu_copy_to_clipboard -> copyImageToClipboard()
                 else -> return@setOnMenuItemClickListener false
@@ -1201,6 +1209,57 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private fun restoreFile() {
         restoreRecycleBinPath(getCurrentPath()) {
             refreshViewPager()
+        }
+    }
+
+    private fun removeVideoSound() {
+        val path = getCurrentPath()
+        ensureBackgroundThread {
+            val muted = File(cacheDir, "muted.${path.substringAfterLast('.')}")
+            val extractor = MediaExtractor()
+            val result = runCatching {
+                extractor.setDataSource(path)
+                val formats = (0 until extractor.trackCount).associateWith { extractor.getTrackFormat(it) }
+                val kept = formats.filterValues { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == false }
+                if (kept.size == formats.size) return@runCatching false
+                val outputFormat = if (path.endsWith(".webm", true)) MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM else MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
+                val muxer = MediaMuxer(muted.absolutePath, outputFormat)
+                try {
+                    MediaMetadataRetriever().use {
+                        it.setDataSource(path)
+                        muxer.setOrientationHint(it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0)
+                    }
+                    val muxerTracks = kept.mapValues { (track, format) -> extractor.selectTrack(track); muxer.addTrack(format) }
+                    muxer.start()
+                    val buffer = ByteBuffer.allocate(kept.values.maxOf { if (it.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) it.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0 }.coerceAtLeast(1 shl 22))
+                    val info = MediaCodec.BufferInfo()
+                    while (true) {
+                        info.size = extractor.readSampleData(buffer, 0).takeIf { it >= 0 } ?: break
+                        info.offset = 0
+                        info.presentationTimeUs = extractor.sampleTime
+                        info.flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                        muxer.writeSampleData(muxerTracks.getValue(extractor.sampleTrackIndex), buffer, info)
+                        extractor.advance()
+                    }
+                    muxer.stop()
+                } finally {
+                    muxer.release()
+                }
+                val original = File(path)
+                val modified = original.lastModified()
+                muted.copyTo(original, overwrite = true)
+                original.setLastModified(modified)
+                true
+            }
+            extractor.release()
+            muted.delete()
+            runOnUiThread {
+                when (result.getOrNull()) {
+                    true -> rescanPaths(arrayListOf(path)) { runOnUiThread { toast(R.string.sound_removed); refreshViewPager() } }
+                    false -> toast(R.string.video_has_no_sound)
+                    null -> showErrorToast(result.exceptionOrNull().toString())
+                }
+            }
         }
     }
 
