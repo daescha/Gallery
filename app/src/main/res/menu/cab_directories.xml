@@ -63,6 +63,10 @@
         android:title="@string/auto_clean_near_duplicates"
         app:showAsAction="never" />
     <item
+        android:id="@+id/cab_convert_still_videos"
+        android:title="@string/convert_still_videos"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/cab_hide"
         android:icon="@drawable/ic_hide_vector"
         android:title="@string/hide_folder"

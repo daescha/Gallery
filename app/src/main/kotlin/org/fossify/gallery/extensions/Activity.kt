@@ -53,6 +53,7 @@ import org.fossify.gallery.helpers.RECYCLE_BIN
 import org.fossify.gallery.helpers.TEMP_FOLDER_NAME
 import org.fossify.gallery.models.DateTaken
 import java.io.*
+import kotlin.math.abs
 import java.text.SimpleDateFormat
 import java.util.Locale
 import androidx.core.net.toUri
@@ -104,6 +105,40 @@ fun Activity.searchFrameWithLens(path: String, positionMs: Long) {
             }
         }.isSuccess
         runOnUiThread { if (saved) searchWithLens(frame.absolutePath) else toast(org.fossify.commons.R.string.unknown_error_occurred) }
+    }
+}
+
+// a video counts as still when small frames across its length differ by at most a few luma levels on average
+fun BaseSimpleActivity.convertStillVideos(paths: List<String>, callback: (converted: Int) -> Unit) = ensureBackgroundThread {
+    val converted = paths.mapNotNull { path ->
+        runCatching {
+            MediaMetadataRetriever().use { retriever ->
+                retriever.setDataSource(path)
+                val durationUs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() * 1000
+                val frames = (0..4).map { i ->
+                    val frame = retriever.getScaledFrameAtTime(durationUs * i / 4, MediaMetadataRetriever.OPTION_CLOSEST, 32, 32)!!
+                    IntArray(frame.width * frame.height).also { frame.getPixels(it, 0, frame.width, 0, 0, frame.width, frame.height) }
+                        .map { (it shr 16 and 255) * 299 + (it shr 8 and 255) * 587 + (it and 255) * 114 }.also { frame.recycle() }
+                }
+                val still = frames.drop(1).all { other -> other.size == frames[0].size && other.indices.sumOf { abs(other[it] - frames[0][it]) } / other.size < 3000 }
+                if (!still) return@runCatching null
+                val base = path.substringBeforeLast('.')
+                val jpg = File(if (File("$base.jpg").exists()) "${base}_still.jpg" else "$base.jpg")
+                val picture = retriever.getFrameAtTime(durationUs / 2, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)!!
+                jpg.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                picture.recycle()
+                jpg.setLastModified(File(path).lastModified())
+                path to jpg.absolutePath
+            }
+        }.getOrNull()
+    }
+    val videos = ArrayList(converted.map { it.first })
+    rescanPaths(ArrayList(converted.map { it.second })) {
+        val deleteVideos = {
+            videos.forEach { tryDeleteFileDirItem(FileDirItem(it, it.getFilenameFromPath()), deleteFromDatabase = true) }
+            runOnUiThread { callback(converted.size) }
+        }
+        if (videos.isNotEmpty() && config.useRecycleBin) movePathsInRecycleBin(videos) { deleteVideos() } else deleteVideos()
     }
 }
 

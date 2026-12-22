@@ -86,6 +86,7 @@ import org.fossify.gallery.extensions.fixDateTaken
 import org.fossify.gallery.extensions.getShortcutImage
 import org.fossify.gallery.extensions.isThisOrParentFolderHidden
 import org.fossify.gallery.extensions.loadImage
+import org.fossify.gallery.extensions.convertStillVideos
 import org.fossify.gallery.extensions.mediaDB
 import org.fossify.gallery.extensions.removeNoMedia
 import org.fossify.gallery.extensions.showRecycleBinEmptyingDialog
@@ -225,6 +226,12 @@ class DirectoryAdapter(
                     .putExtra(AUTO_CLEAN, id == R.id.cab_auto_clean_duplicates || id == R.id.cab_auto_clean_near_duplicates)
                     .putExtra(NEAR_DUPLICATES, id == R.id.cab_find_near_duplicates || id == R.id.cab_auto_clean_near_duplicates)
             )
+            R.id.cab_convert_still_videos -> ConfirmationDialog(activity, activity.getString(R.string.convert_still_videos_description)) {
+                ensureBackgroundThread {
+                    val videos = getSelectedPaths().flatMap { activity.mediaDB.getMediaUnderPath(it) }.filter { it.isVideo() }.map { it.path }.distinct()
+                    activity.convertStillVideos(videos) { activity.toast(activity.getString(R.string.still_videos_converted, it)) }
+                }
+            }
             R.id.cab_select_all -> selectAll()
             R.id.cab_create_shortcut -> tryCreateShortcut()
             R.id.cab_delete -> askConfirmDelete()

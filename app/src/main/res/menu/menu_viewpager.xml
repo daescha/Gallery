@@ -144,6 +144,11 @@
         android:title="@string/remove_sound"
         app:showAsAction="never" />
     <item
+        android:id="@+id/menu_convert_to_picture"
+        android:showAsAction="never"
+        android:title="@string/convert_to_picture"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/menu_resize"
         android:showAsAction="never"
         android:title="@string/resize"
