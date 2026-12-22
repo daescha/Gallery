@@ -577,6 +577,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private fun initFavorites() {
         ensureBackgroundThread {
             mFavoritePaths = getFavoritePaths()
+            refreshMenuItems()
         }
     }
 
