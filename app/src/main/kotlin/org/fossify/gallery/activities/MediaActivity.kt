@@ -12,6 +12,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
+import android.os.PowerManager
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
@@ -743,6 +744,9 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     }
 
     private fun findDuplicates(dirs: List<String>) = ensureBackgroundThread {
+        // keeps the CPU awake so the scan goes on with the screen off; the timeout frees it if the scan fails
+        val wakeLock = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gallery:duplicates")
+        wakeLock.acquire(3 * 60 * 60 * 1000L)
         val buffer = ByteArray(1 shl 16)
         // max_size holds deliberate copies of favourite folder covers, so they never count as duplicates
         val media = dirs.flatMap { mediaDB.getMediaUnderPath(it) }.distinctBy { it.path.lowercase() }
@@ -769,6 +773,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             .map { group -> group.sortedWith(compareBy({ if (it.taken > 0) it.taken else it.modified }, { it.path.length })) }
         val items = ArrayList<ThumbnailItem>()
         mDuplicateGroups = groups
+        wakeLock.release()
         groups.forEach { items.add(ThumbnailSection(it.first().name)); items.addAll(it) }
         gotMedia(items, true)
         runOnUiThread {
