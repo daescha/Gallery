@@ -500,9 +500,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     }
 
     // Termux opens the script in a terminal; it needs allow-external-apps=true in ~/.termux/termux.properties
-    private fun runSyncCommand() {
+    private fun runTermuxCommand(path: String, vararg args: String) {
         val intent = Intent("com.termux.RUN_COMMAND").setClassName("com.termux", "com.termux.app.RunCommandService")
-            .putExtra("com.termux.RUN_COMMAND_PATH", config.syncCommand)
+            .putExtra("com.termux.RUN_COMMAND_PATH", path)
+            .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", args)
             .putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
         try {
             startService(intent)
@@ -551,7 +552,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 R.id.stop_showing_excluded -> tryToggleTemporarilyShowExcluded()
                 R.id.create_new_folder -> createNewFolder()
                 R.id.open_recycle_bin -> openRecycleBin()
-                R.id.sync -> runSyncCommand()
+                R.id.sync -> runTermuxCommand(config.syncCommand)
+                R.id.update_app -> runTermuxCommand("/data/data/com.termux/files/usr/bin/bash", "-lic", "gallery-update")
                 R.id.column_count -> changeColumnCount()
                 R.id.set_as_default_folder -> setAsDefaultFolder()
                 R.id.more_apps_from_us -> launchMoreAppsFromUsIntent()
