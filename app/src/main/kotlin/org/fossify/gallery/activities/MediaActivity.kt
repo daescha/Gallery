@@ -884,7 +884,10 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                     cells.joinToString("") { c -> "%02x".format((Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000) }
                 }
                 listOf(m.path, "${m.size}", "${m.modified}", "$ms", "$pixels", hex)
-            }.getOrNull()?.also { cache[m.path] = it }
+            }.getOrNull()?.also {
+                cache[m.path] = it
+                runCatching { cacheFile.appendText(it.joinToString("\t", postfix = "\n")) }
+            }
 
         val videos = media.filter { it.isVideo() && File(it.path).exists() }
         val timed = videos.mapIndexedNotNull { i, m ->
