@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Rect
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -747,10 +748,12 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         val media = dirs.flatMap { mediaDB.getMediaUnderPath(it) }.distinctBy { it.path.lowercase() }
             .filter { it.size > 0 && !it.path.contains("/max_size/", true) }
         // near mode compares only images by pixels, so every other file still gets the exact byte comparison
-        val exactMedia = if (mNearDuplicates) media.filterNot { it.isImage() || it.isRaw() } else media
+        val nearGroups = if (mNearDuplicates) nearDuplicateGroups(media) + nearDuplicateVideoGroups(media) else emptyList()
+        val nearPaths = nearGroups.flatten().map { it.path }.toSet()
+        val exactMedia = if (mNearDuplicates) media.filterNot { it.isImage() || it.isRaw() || it.path in nearPaths } else media
         val sameSizes = exactMedia.groupBy { it.size }.values.filter { it.size > 1 }
         var hashed = 0
-        val groups = ((if (mNearDuplicates) nearDuplicateGroups(media) else emptyList()) + sameSizes
+        val groups = (nearGroups + sameSizes
             .flatMap { sameSize ->
                 sameSize.groupBy { medium ->
                     showProgressText(binding.duplicatesProgress, R.string.duplicates_reading, ++hashed, sameSizes.sumOf { it.size })
@@ -857,6 +860,58 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             }
         }
         return signed.indices.groupBy { root(it) }.values.map { group -> group.map { signed[it].first } }
+    }
+
+    private fun nearDuplicateVideoGroups(media: List<Medium>): List<List<Medium>> {
+        val cacheFile = File(filesDir, "near_videos.txt")
+        val cache = runCatching { cacheFile.readLines() }.getOrDefault(emptyList())
+            .map { it.split('\t') }.filter { it.size == 6 }.associateBy { it[0] }.toMutableMap()
+        val retriever = MediaMetadataRetriever()
+        // path, size, modified, duration ms, pixel count, and a 16x16 luma grid of frames at 25/50/75%, filled on demand
+        fun entry(m: Medium, frames: Boolean): List<String>? = cache[m.path]
+            ?.takeIf { it[1] == "${m.size}" && it[2] == "${m.modified}" && (!frames || it[5].isNotEmpty()) }
+            ?: runCatching {
+                retriever.setDataSource(m.path)
+                val meta = { key: Int -> retriever.extractMetadata(key)?.toLongOrNull() ?: 0L }
+                val ms = meta(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                val pixels = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) * meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                val hex = if (!frames) "" else (1..3).joinToString("") { q ->
+                    val frame = retriever.getScaledFrameAtTime(ms * 1000 * q / 4, MediaMetadataRetriever.OPTION_CLOSEST, 64, 64)!!
+                    val small = Bitmap.createScaledBitmap(frame, 16, 16, true)
+                    val cells = IntArray(256).also { small.getPixels(it, 0, 16, 0, 0, 16, 16) }
+                    frame.recycle()
+                    small.recycle()
+                    cells.joinToString("") { c -> "%02x".format((Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000) }
+                }
+                listOf(m.path, "${m.size}", "${m.modified}", "$ms", "$pixels", hex)
+            }.getOrNull()?.also { cache[m.path] = it }
+
+        val videos = media.filter { it.isVideo() && File(it.path).exists() }
+        val timed = videos.mapIndexedNotNull { i, m ->
+            showProgressText(binding.duplicatesProgress, R.string.duplicates_reading, i + 1, videos.size)
+            entry(m, false)?.let { m to it[3].toLong() }?.takeIf { it.second > 0 }
+        }.sortedBy { it.second }
+        // only videos whose length matches another within half a second get their frames decoded
+        val candidates = timed.filterIndexed { i, (_, ms) ->
+            (i > 0 && ms - timed[i - 1].second <= 500) || (i + 1 < timed.size && timed[i + 1].second - ms <= 500)
+        }
+        val signed = candidates.mapIndexedNotNull { i, (m, ms) ->
+            showProgressText(binding.duplicatesProgress, R.string.duplicates_comparing, i + 1, candidates.size)
+            val e = entry(m, true) ?: return@mapIndexedNotNull null
+            mPixels[m.path] = e[4].toLong()
+            Triple(m, ms, e[5].chunked(2).map { it.toInt(16) }.toIntArray())
+        }
+        retriever.release()
+        runCatching { cacheFile.writeText(cache.values.joinToString("") { it.joinToString("\t", postfix = "\n") }) }
+
+        val parent = IntArray(signed.size) { it }
+        fun root(i: Int): Int = if (parent[i] == i) i else root(parent[i]).also { parent[i] = it }
+        for (a in signed.indices) for (b in a + 1 until signed.size) {
+            if (signed[b].second - signed[a].second > 500) break
+            val (ca, cb) = signed[a].third to signed[b].third
+            if (ca.size == cb.size && ca.indices.sumOf { abs(ca[it] - cb[it]) } <= 6 * ca.size) parent[root(a)] = root(b)
+        }
+        return signed.indices.groupBy { root(it) }.values.filter { it.size > 1 }.map { group -> group.map { signed[it].first } }
     }
 
     private fun autoClean() {
