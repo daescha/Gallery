@@ -746,9 +746,11 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         // max_size holds deliberate copies of favourite folder covers, so they never count as duplicates
         val media = dirs.flatMap { mediaDB.getMediaUnderPath(it) }.distinctBy { it.path.lowercase() }
             .filter { it.size > 0 && !it.path.contains("/max_size/", true) }
-        val sameSizes = if (mNearDuplicates) emptyList() else media.groupBy { it.size }.values.filter { it.size > 1 }
+        // near mode compares only images by pixels, so every other file still gets the exact byte comparison
+        val exactMedia = if (mNearDuplicates) media.filterNot { it.isImage() || it.isRaw() } else media
+        val sameSizes = exactMedia.groupBy { it.size }.values.filter { it.size > 1 }
         var hashed = 0
-        val groups = (if (mNearDuplicates) nearDuplicateGroups(media) else sameSizes
+        val groups = ((if (mNearDuplicates) nearDuplicateGroups(media) else emptyList()) + sameSizes
             .flatMap { sameSize ->
                 sameSize.groupBy { medium ->
                     showProgressText(binding.duplicatesProgress, R.string.duplicates_reading, ++hashed, sameSizes.sumOf { it.size })
